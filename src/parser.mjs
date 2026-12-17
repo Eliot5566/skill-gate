@@ -408,6 +408,9 @@ export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {})
     const agentsSkills = agentsExists ? discoverSkills(pair.agents) : [];
     const claudeSkills = claudeExists ? discoverSkills(pair.claude) : [];
     const claudeNames = new Set(claudeSkills.map(s => s.folderName));
+    // Claude Code loads only .claude/skills; .agents/skills is read by Codex, Cursor, Gemini CLI, Copilot.
+    for (const s of claudeSkills) s.claudeVisible = true;
+    for (const s of agentsSkills) s.claudeVisible = claudeNames.has(s.folderName);
 
     for (const s of [...agentsSkills, ...claudeSkills]) {
       const real = (() => {
@@ -431,6 +434,23 @@ export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {})
           names: missingInClaude.map(s => s.name),
           message: `${missingInClaude.length} skill(s) in ${pair.label}.agents/skills have no copy or symlink in ${pair.label}.claude/skills, so Claude Code will not load them (Codex, Cursor, Gemini CLI and Copilot read .agents/skills directly): ${missingInClaude.map(s => s.name).slice(0, 8).join(', ')}${missingInClaude.length > 8 ? ', ...' : ''}.`
         });
+      }
+    }
+  }
+
+  // Codex also loads user skills from ~/.codex/skills (including its bundled .system skills).
+  if (scope === 'global' || scope === 'all') {
+    const codexDir = path.join(home, '.codex', 'skills');
+    if (fs.existsSync(codexDir)) {
+      searchedPaths.push(codexDir);
+      for (const s of discoverSkills(codexDir)) {
+        const real = (() => {
+          try { return fs.realpathSync(s.dir); } catch { return s.dir; }
+        })();
+        if (seenDirs.has(real)) continue;
+        seenDirs.add(real);
+        s.claudeVisible = false;
+        skills.push(s);
       }
     }
   }

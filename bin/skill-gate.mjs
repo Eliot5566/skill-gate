@@ -25,7 +25,8 @@ Usage:
   npx @eliot5566/skill-gate --local-only [options]
 
 Options:
-  --local-only          Audit all skills currently installed on this machine
+  --local-only          Audit installed skills: ~/.claude/skills, ~/.agents/skills, ~/.codex/skills,
+                        and .claude/skills / .agents/skills from here up to the repo root
   --fleet <dir>         Compare against a custom installed-skills directory
   --scope <all|global|project>
                         Local install paths to inspect (default: all)
@@ -212,6 +213,7 @@ async function main() {
 
     if (cleanupDir && target) {
       report.target.source = target;
+      report.target.cloned = true;
     }
 
     // Subcommand: add <source> (daily-driver gatekeeper wrapper)

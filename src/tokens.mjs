@@ -141,11 +141,19 @@ export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 
   const incomingDetails = incomingSkills.map(s => measureSkillTokens(s, countFn));
   const fleetDetails = fleetSkills.map(s => measureSkillTokens(s, countFn));
 
-  const perTurnStartupAdded = incomingDetails.reduce((sum, s) => sum + s.l1AlwaysOn, 0);
-  const fleetBefore = fleetDetails.reduce((sum, s) => sum + s.l1AlwaysOn, 0);
+  // Installed skills that Claude Code does not load (.agents/skills without a .claude copy, ~/.codex/skills)
+  // cost nothing in a Claude Code session; they are reported separately as otherAgentsL1.
+  const isOther = s => s.claudeVisible === false;
+  const perTurnStartupAdded = incomingDetails.reduce((sum, d, i) => sum + (isOther(incomingSkills[i]) ? 0 : d.l1AlwaysOn), 0);
+  const fleetBefore = fleetDetails.reduce((sum, d, i) => sum + (isOther(fleetSkills[i]) ? 0 : d.l1AlwaysOn), 0);
+  const otherAgentsL1 =
+    fleetDetails.reduce((sum, d, i) => sum + (isOther(fleetSkills[i]) ? d.l1AlwaysOn : 0), 0) +
+    incomingDetails.reduce((sum, d, i) => sum + (isOther(incomingSkills[i]) ? d.l1AlwaysOn : 0), 0);
   // Installing a skill that is already installed under the same name replaces it rather than adding to it.
   const incomingNames = new Set(incomingDetails.map(s => s.name));
-  const replaced = fleetDetails.filter(s => incomingNames.has(s.name)).reduce((sum, s) => sum + s.l1AlwaysOn, 0);
+  const replaced = fleetDetails
+    .filter((d, i) => incomingNames.has(d.name) && !isOther(fleetSkills[i]))
+    .reduce((sum, d) => sum + d.l1AlwaysOn, 0);
   const fleetAfter = fleetBefore - replaced + perTurnStartupAdded;
   const maxActivationBody = incomingDetails.reduce((max, s) => Math.max(max, s.l2Body), 0);
   const avgActivationBody = incomingDetails.length
@@ -165,6 +173,7 @@ export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 
     mode,
     perTurnStartupAdded,
     fleetBefore,
+    otherAgentsL1,
     fleetAfter,
     avgActivationBody,
     maxActivationBody,
