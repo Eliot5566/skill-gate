@@ -19,10 +19,10 @@ function printHelp() {
   writeAndExit(`skill-gate v${VERSION} — Daily-Driver Gatekeeper for Agent Skills
 
 Usage:
-  npx skill-gate <local-path | owner/repo> [options]
-  npx skill-gate add <local-path | owner/repo> [--skill <name>] [-g] [--dry-run] [--yes] [--force]
-  npx skill-gate diff <before-path> <after-path> [options]
-  npx skill-gate --local-only [options]
+  npx @eliot5566/skill-gate <local-path | owner/repo> [options]
+  npx @eliot5566/skill-gate add <local-path | owner/repo> [--skill <name>] [-g] [--dry-run] [--yes] [--force]
+  npx @eliot5566/skill-gate diff <before-path> <after-path> [options]
+  npx @eliot5566/skill-gate --local-only [options]
 
 Options:
   --local-only          Audit all skills currently installed on this machine

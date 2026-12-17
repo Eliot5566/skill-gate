@@ -5,7 +5,7 @@
 Stop running `npx skills add` blind. Replace it with:
 
 ```bash
-npx skill-gate add owner/repo -g
+npx @eliot5566/skill-gate add owner/repo -g
 ```
 
 > `npx skills` warns: *"Review skills before use; they run with full agent permissions."*  
@@ -40,19 +40,19 @@ npx skill-gate add owner/repo -g
 
 ```bash
 # 1. Safe install wrapper (scans first, blocks CRITICAL, forwards clean installs to npx skills add)
-npx skill-gate add owner/repo --skill my-skill -g --dry-run
+npx @eliot5566/skill-gate add owner/repo --skill my-skill -g --dry-run
 
 # 2. Upstream update diff auditor (only flags NEW findings, token deltas, and new collisions)
-npx skill-gate diff ./old-skills ./new-skills
+npx @eliot5566/skill-gate diff ./old-skills ./new-skills
 
 # 3. Audit all skills already installed on your machine
-npx skill-gate --local-only
+npx @eliot5566/skill-gate --local-only
 
 # 4. Fold multi-host mirrored copies sharing the same frontmatter name
-npx skill-gate owner/repo --dedup-by-name
+npx @eliot5566/skill-gate owner/repo --dedup-by-name
 
 # 5. Generate a README trust badge for your own skill repo
-npx skill-gate . --offline --badge
+npx @eliot5566/skill-gate . --offline --badge
 ```
 
 ## Security & Token Rules
