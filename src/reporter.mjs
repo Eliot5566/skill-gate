@@ -1,0 +1,201 @@
+const ANSI = {
+  reset: '\x1b[0m',
+  bold: '\x1b[1m',
+  dim: '\x1b[2m',
+  red: '\x1b[31m',
+  yellow: '\x1b[33m',
+  green: '\x1b[32m',
+  cyan: '\x1b[36m'
+};
+
+function c(color, text, useColor) {
+  return useColor ? `${ANSI[color]}${text}${ANSI.reset}` : text;
+}
+
+function fmtNum(n) {
+  return Number(n || 0).toLocaleString('en-US');
+}
+
+function padRight(str, len) {
+  const s = String(str);
+  return s.length >= len ? s : s + ' '.repeat(len - s.length);
+}
+
+/**
+ * Render human-readable terminal report.
+ */
+export function formatTerminalReport(report, { useColor = process.stdout.isTTY } = {}) {
+  const lines = [];
+  const elapsed = (report.durationMs / 1000).toFixed(2);
+  const mirrorNote = report.target.collapsedMirrors > 0
+    ? `, ${report.target.collapsedMirrors} mirror(s) deduped`
+    : '';
+  lines.push(
+    `${c('bold', `skill-gate v${report.version}`, useColor)}  •  scanned ${report.target.skillsCount} skill(s)${mirrorNote} (${elapsed}s, offline)`
+  );
+  lines.push(`target: ${report.target.source}`);
+  lines.push('');
+
+  const verdictColor =
+    report.verdict === 'BLOCK' ? 'red' :
+    report.verdict === 'WARN' ? 'yellow' : 'green';
+  const verdictIcon =
+    report.verdict === 'BLOCK' ? '✖ BLOCK' :
+    report.verdict === 'WARN' ? '⚠ WARN' : '✔ PASS';
+
+  const counts = report.summary.counts;
+  lines.push(
+    `${c('bold', 'VERDICT:', useColor)} ${c(verdictColor, verdictIcon, useColor)}  ` +
+    `(Score: ${c('bold', `${report.score}/100`, useColor)}  •  ` +
+    `${counts.CRITICAL} critical, ${counts.HIGH} high, ${counts.MEDIUM} medium, ${counts.LOW} low)`
+  );
+  lines.push('');
+
+  // [1] SECURITY
+  lines.push(c('bold', '[1] SECURITY', useColor));
+  const visibleFindings = report.findings.filter(f => !f.suppressed && f.severity !== 'INFO');
+  if (visibleFindings.length === 0) {
+    lines.push(`  ${c('green', 'PASS', useColor)}   No active security issues detected.`);
+  } else {
+    const order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+    visibleFindings.sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
+    for (const f of visibleFindings) {
+      const sevColor =
+        f.severity === 'CRITICAL' ? 'red' :
+        f.severity === 'HIGH' ? 'red' :
+        f.severity === 'MEDIUM' ? 'yellow' : 'dim';
+      const loc = f.line > 0 ? `${f.file}:${f.line}` : f.file;
+      lines.push(`  ${c(sevColor, padRight(f.severity, 8), useColor)} ${padRight(f.ruleId, 11)} ${loc}`);
+      lines.push(`           ${f.message}`);
+      if (f.remediation) {
+        lines.push(`           ${c('dim', `→ ${f.remediation}`, useColor)}`);
+      }
+    }
+  }
+  lines.push('');
+
+  // [2] TOKEN BUDGET
+  const t = report.tokens;
+  lines.push(c('bold', `[2] TOKEN BUDGET  (${t.mode})`, useColor));
+  lines.push(`  ${padRight('Layer', 20)} ${padRight('This Target', 13)} ${padRight('Local Fleet', 13)} After Install`);
+  const l1Badge = t.fleetAfter > 5000 ? '🔴 (very high)' : t.fleetAfter > 2500 ? '🟡 (high)' : '🟢';
+  const l2Badge = t.maxActivationBody > 5000 ? '🔴 (>5k spec)' : t.maxActivationBody > 2500 ? '🟡' : '🟢';
+  lines.push(
+    `  ${padRight('L1 Always-on/turn', 20)} ${padRight(`+${fmtNum(t.perTurnStartupAdded)}`, 13)} ${padRight(fmtNum(t.fleetBefore), 13)} ${padRight(fmtNum(t.fleetAfter), 8)} ${l1Badge}`
+  );
+  lines.push(
+    `  ${padRight('L2 Avg on-active', 20)} ${padRight(fmtNum(t.avgActivationBody), 13)} ${padRight('—', 13)} ${padRight(`max ${fmtNum(t.maxActivationBody)}`, 8)} ${l2Badge}`
+  );
+  if (t.maxReferenceDetail) {
+    const l3Badge = t.maxReferenceDetail.tokens > 25000 ? '🔴 (L3-DATA-BLOAT)' : t.maxReferenceDetail.tokens > 8000 ? '🟡 (split recommended)' : '🟢';
+    lines.push(
+      `  ${padRight('L3 Largest ref', 20)} ${padRight(fmtNum(t.maxReferenceDetail.tokens), 13)} ${padRight('—', 13)} ${padRight(t.maxReferenceDetail.file, 26)} ${l3Badge}`
+    );
+  }
+  for (const w of t.dataBloatWarnings || []) {
+    lines.push(`  ${c('yellow', w.ruleId, useColor)} ${w.file} — ${w.message}`);
+  }
+  if (report.target.skillsCount > 3 && t.perTurnStartupAdded > 400) {
+    lines.push(`  ${c('cyan', 'Tip:', useColor)} Install selectively → npx skills add ${report.target.source} --skill <name>`);
+  }
+  lines.push('');
+
+  // [3] TRIGGER COLLISIONS
+  lines.push(c('bold', `[3] TRIGGER COLLISIONS  (vs ${report.fleetCount} installed skill(s))`, useColor));
+  if (report.collisions.length === 0 && report.greedyWarnings.length === 0) {
+    lines.push(`  ${c('green', 'PASS', useColor)}   No shadowing or trigger collisions found.`);
+  } else {
+    for (const col of report.collisions) {
+      const colColor = col.level === 'HIGH' ? 'red' : 'yellow';
+      const label = col.type === 'SHADOW' ? 'SHADOW' : col.level;
+      lines.push(
+        `  ${c(colColor, padRight(label, 6), useColor)} ${padRight(col.similarity.toFixed(2), 5)} ` +
+        `"${col.incomingSkill}"  ⇄  ${col.relation === 'fleet' ? 'installed' : 'sibling'} "${col.existingSkill}"`
+      );
+      if (col.sharedTokens.length) {
+        lines.push(`         Shared triggers: ${col.sharedTokens.join(', ')}`);
+      }
+      lines.push(`         ${c('dim', '→ Narrow description or add "Do NOT use for..." boundary.', useColor)}`);
+    }
+    for (const gw of report.greedyWarnings) {
+      lines.push(`  ${c('yellow', 'GREEDY', useColor)} "${gw.incomingSkill}" — ${gw.message}`);
+    }
+  }
+  lines.push('');
+
+  if (report.visibilityIssues.length > 0) {
+    lines.push(c('bold', '[4] VISIBILITY CHECK', useColor));
+    for (const issue of report.visibilityIssues) {
+      lines.push(`  ℹ ${issue.message}`);
+    }
+    lines.push('');
+  }
+
+  lines.push(
+    `Exit ${report.exitCode} (${report.verdict}). Run with --json for CI, --sarif for GitHub Security, --exact for tiktoken, or --badge for README.`
+  );
+  return lines.join('\n');
+}
+
+export function formatSarif(report) {
+  const levelMap = {
+    CRITICAL: 'error',
+    HIGH: 'error',
+    MEDIUM: 'warning',
+    LOW: 'note',
+    INFO: 'none'
+  };
+
+  const ruleIds = new Map();
+  for (const f of report.findings) {
+    if (!ruleIds.has(f.ruleId)) {
+      ruleIds.set(f.ruleId, {
+        id: f.ruleId,
+        shortDescription: { text: f.message.slice(0, 120) },
+        help: { text: f.remediation || 'Review this skill file before installing.' }
+      });
+    }
+  }
+
+  const sarif = {
+    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'skill-gate',
+            version: report.version,
+            informationUri: 'https://github.com/Eliot5566/skill-gate',
+            rules: [...ruleIds.values()]
+          }
+        },
+        results: report.findings
+          .filter(f => !f.suppressed && f.severity !== 'INFO')
+          .map(f => ({
+            ruleId: f.ruleId,
+            level: levelMap[f.severity] || 'warning',
+            message: { text: `${f.message}${f.remediation ? ` Remediation: ${f.remediation}` : ''}` },
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: f.file },
+                  region: { startLine: Math.max(1, f.line || 1) }
+                }
+              }
+            ]
+          }))
+      }
+    ]
+  };
+  return JSON.stringify(sarif, null, 2);
+}
+
+export function formatBadge(report) {
+  const color =
+    report.verdict === 'BLOCK' ? 'critical' :
+    report.verdict === 'WARN' ? 'yellow' : 'brightgreen';
+  const label = encodeURIComponent('skill-gate');
+  const msg = encodeURIComponent(`${report.score}/100 ${report.verdict}`);
+  return `[![skill-gate](https://img.shields.io/badge/${label}-${msg}-${color})](https://github.com/Eliot5566/skill-gate)`;
+}

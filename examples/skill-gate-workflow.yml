@@ -1,0 +1,29 @@
+# Copy to .github/workflows/skill-gate.yml in YOUR skill repo to gate every PR.
+# (Not enabled in this repo: fixtures/ contains intentionally malicious samples.)
+name: skill-gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run skill-gate audit
+        run: npx -y skill-gate . --offline --sarif > skill-gate.sarif || true
+      - name: Upload SARIF report
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: skill-gate.sarif
+      - name: Enforce skill-gate policy
+        run: npx -y skill-gate . --offline

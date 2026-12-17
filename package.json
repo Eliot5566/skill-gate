@@ -1,0 +1,51 @@
+{
+  "name": "skill-gate",
+  "version": "0.3.0",
+  "description": "VirusTotal + Lighthouse for Agent Skills — daily-driver gatekeeper for installing, diffing, and auditing SKILL.md repos before they touch your agent.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Eliot5566",
+  "homepage": "https://eliot5566.github.io/skill-gate/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Eliot5566/skill-gate.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Eliot5566/skill-gate/issues"
+  },
+  "bin": {
+    "skill-gate": "./bin/skill-gate.mjs"
+  },
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "scripts": {
+    "test": "node test/run-tests.mjs",
+    "demo": "node bin/skill-gate.mjs fixtures/incoming-pack --fleet fixtures/installed-fleet",
+    "leaderboard": "node scripts/build-leaderboard.mjs",
+    "benchmark": "node scripts/run-benchmark.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "agent-skills",
+    "skill-md",
+    "claude-code",
+    "codex",
+    "cursor",
+    "security-scanner",
+    "prompt-injection",
+    "token-budget",
+    "mcp",
+    "linter",
+    "supply-chain"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ]
+}
