@@ -8,6 +8,8 @@ Stop running `npx skills add` blind. Replace it with:
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
+![skill-gate demo: a 163-skill pack is blocked, a clean pack passes](demo/skill-gate.gif)
+
 > `npx skills` warns: *"Review skills before use; they run with full agent permissions."*  
 > Nobody reads 163 Markdown files and 40 Python scripts by hand. **`skill-gate` scans, scores, diffs, and blocks unsafe installs in milliseconds — zero dependencies, offline-capable, free forever.**
 
