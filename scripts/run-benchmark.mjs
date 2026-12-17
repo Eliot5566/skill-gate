@@ -48,8 +48,8 @@ for (const repo of repos) {
     l2MaxBody: json.tokens.maxActivationBody,
     l3MaxRef: json.tokens.maxReferenceFile,
     dataBloatCount: (json.tokens.dataBloatWarnings || []).length,
-    collisionCount: json.collisions.length,
-    highCollisionCount: json.collisions.filter(c => c.level === 'HIGH').length,
+    collisionCount: json.collisionsTotal ?? json.collisions.filter(c => c.level !== 'INFO').length,
+    highCollisionCount: json.highCollisionsTotal ?? json.collisions.filter(c => c.level === 'HIGH').length,
     greedyCount: (json.greedyWarnings || []).length,
     stdoutBytes: out.length, // full --json payload; verifies the async stdout drain past 64KB
     scanMs: json.durationMs

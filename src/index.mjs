@@ -3,7 +3,7 @@ import { scanSkillSecurity, computeTrustScore } from './security.mjs';
 import { aggregateTokenBudget, createTokenCounter } from './tokens.mjs';
 import { detectCollisions } from './collisions.mjs';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 /**
  * Run a full skill-gate audit against a local path or the installed local fleet.
@@ -15,7 +15,8 @@ export async function scanSkills({
   customFleetDir = null,
   strict = false,
   exact = false,
-  dedupByName = false
+  dedupByName = false,
+  selectedSkills = []
 } = {}) {
   const startedAt = Date.now();
   const counter = await createTokenCounter({ exact });
@@ -34,13 +35,38 @@ export async function scanSkills({
         : '(no local skills found)';
     } else if (targetPath) {
       incomingSkills = discoverSkills(targetPath, { deduplicateMirrors: true, dedupByName });
+      if (selectedSkills.length) {
+        // `add --skill x`: only the selected skills get installed, so only they are gated.
+        const wanted = new Set(selectedSkills);
+        const missing = selectedSkills.filter(n => !incomingSkills.some(s => s.name === n || s.folderName === n));
+        if (missing.length) {
+          const available = incomingSkills.map(s => s.name).slice(0, 30).join(', ');
+          throw new Error(`skill(s) not found in target: ${missing.join(', ')}. Available: ${available}`);
+        }
+        incomingSkills = incomingSkills.filter(s => wanted.has(s.name) || wanted.has(s.folderName));
+      }
     }
 
     const collapsedMirrors = incomingSkills.reduce((sum, s) => sum + Math.max(0, (s.mirrors || 1) - 1), 0);
 
     const allFindings = [];
     for (const skill of incomingSkills) {
-      allFindings.push(...scanSkillSecurity(skill));
+      // Every copy of a multi-host skill is scanned; a finding repeated verbatim in several copies is reported once.
+      const seen = new Set();
+      const copies = [{ relDir: skill.relDir, files: skill.files }, ...(skill.variants || [])];
+      for (const copy of copies) {
+        const view = copy.files === skill.files ? skill : { ...skill, files: copy.files, vendoredDirs: [] };
+        for (const f of scanSkillSecurity(view)) {
+          const inner = f.file.slice(skill.folderName.length + 1);
+          const key = `${f.ruleId}::${f.severity}::${inner}::${f.evidence}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          // Repo-relative path, used by SARIF so GitHub can map the alert to the file.
+          f.path = copy.relDir === '.' ? inner : `${copy.relDir}/${inner}`;
+          if (copy !== copies[0]) f.file = `${copy.relDir}/${inner}`;
+          allFindings.push(f);
+        }
+      }
     }
 
     const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 };
@@ -55,16 +81,19 @@ export async function scanSkills({
       mode: counter.mode,
       countFn: counter.count
     });
-    const { collisions, greedyWarnings } = detectCollisions(incomingSkills, comparisonFleet);
+    const { collisions, collisionsTotal, highCollisionsTotal, greedyWarnings } = detectCollisions(incomingSkills, comparisonFleet);
 
     const hasHighCollision = collisions.some(c => c.level === 'HIGH');
     const hasAnyWarning =
       counts.HIGH > 0 ||
       counts.MEDIUM > 0 ||
-      collisions.length > 0 ||
+      collisions.some(c => c.level !== 'INFO') ||
       greedyWarnings.length > 0 ||
       tokens.dataBloatWarnings.length > 0 ||
-      tokens.fleetAfter > 5000;
+      // L1 budget: warn when this target alone is very large, or when it pushes the fleet past 5,000 tokens.
+      // An already-large fleet is reported in the table but does not turn every scan into WARN.
+      tokens.perTurnStartupAdded > 5000 ||
+      (tokens.fleetBefore <= 5000 && tokens.fleetAfter > 5000);
 
     let verdict = 'PASS';
     let exitCode = 0;
@@ -94,6 +123,8 @@ export async function scanSkills({
       findings: allFindings,
       tokens,
       collisions,
+      collisionsTotal,
+      highCollisionsTotal,
       greedyWarnings,
       visibilityIssues: fleet.visibilityIssues
     };

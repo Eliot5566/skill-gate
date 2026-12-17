@@ -38,7 +38,7 @@ export async function diffSkillTargets({
     before.collisions.map(c => `${c.incomingSkill}::${c.existingSkill}::${c.level}`)
   );
   const newCollisions = after.collisions.filter(
-    c => !beforeColKeys.has(`${c.incomingSkill}::${c.existingSkill}::${c.level}`)
+    c => c.level !== 'INFO' && !beforeColKeys.has(`${c.incomingSkill}::${c.existingSkill}::${c.level}`)
   );
 
   const l1Delta = after.tokens.perTurnStartupAdded - before.tokens.perTurnStartupAdded;

@@ -6,6 +6,8 @@ const STOP_WORDS = new Set([
   'also', 'need', 'needs', 'about', 'task', 'tasks'
 ]);
 
+export const MAX_REPORTED_COLLISIONS = 200;
+
 const GENERIC_ACTION_VERBS = new Set([
   'build', 'fix', 'review', 'optimize', 'deploy', 'analyze', 'help', 'create',
   'manage', 'handle', 'improve', 'automate', 'process', 'generate', 'check'
@@ -75,7 +77,7 @@ function jaccard(setA, setB) {
  */
 export function detectCollisions(incomingSkills, fleetSkills = []) {
   const allDocs = [...incomingSkills, ...fleetSkills].map(s => {
-    const tokens = tokenize(`${s.name.replace(/-/g, ' ')} ${s.description}`);
+    const tokens = tokenize(`${s.name.replace(/-/g, ' ')} ${s.description} ${s.whenToUse || ''}`);
     return { skill: s, tokens, tf: termFreqMap(tokens), set: new Set(tokens) };
   });
 
@@ -121,6 +123,20 @@ export function detectCollisions(incomingSkills, fleetSkills = []) {
 
     // 1. Hard Shadowing: exact frontmatter name collision
     if (docA.skill.name === docB.skill.name) {
+      if (relation === 'fleet' && docA.skill.contentHash && docA.skill.contentHash === docB.skill.contentHash) {
+        collisions.push({
+          level: 'INFO',
+          type: 'INSTALLED',
+          similarity: 1.0,
+          relation,
+          incomingSkill: docA.skill.name,
+          existingSkill: docB.skill.name,
+          existingPath: docB.skill.skillMdPath,
+          sharedTokens: [],
+          message: `"${docA.skill.name}" is already installed with identical content.`
+        });
+        return;
+      }
       collisions.push({
         level: 'HIGH',
         type: 'SHADOW',
@@ -130,7 +146,9 @@ export function detectCollisions(incomingSkills, fleetSkills = []) {
         existingSkill: docB.skill.name,
         existingPath: docB.skill.skillMdPath,
         sharedTokens: [docA.skill.name],
-        message: `Exact name collision: "${docA.skill.name}" shadows ${relation === 'fleet' ? 'installed' : 'sibling'} skill.`
+        message: relation === 'fleet'
+          ? `Same name as installed skill "${docB.skill.name}" with different content: installing into the same scope replaces it; in another scope (project vs global) one copy shadows the other.`
+          : `Two different skills in this pack are both named "${docA.skill.name}"; only one can be active.`
       });
       return;
     }
@@ -183,7 +201,11 @@ export function detectCollisions(incomingSkills, fleetSkills = []) {
     }
   }
 
-  collisions.sort((a, b) => b.similarity - a.similarity);
+  collisions.sort((a, b) => b.similarity - a.similarity || (a.level === 'HIGH' ? -1 : 1));
 
-  return { collisions, greedyWarnings };
+  // Template-generated packs (hundreds of "Automate X via Y" skills) produce O(n^2) near-identical pairs.
+  // Keep the strongest pairs in the report and the full count in collisionsTotal.
+  const collisionsTotal = collisions.filter(c => c.level !== 'INFO').length;
+  const highTotal = collisions.filter(c => c.level === 'HIGH').length;
+  return { collisions: collisions.slice(0, MAX_REPORTED_COLLISIONS), collisionsTotal, highCollisionsTotal: highTotal, greedyWarnings };
 }
