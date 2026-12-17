@@ -31,7 +31,7 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     ? `, ${report.target.collapsedMirrors} per-host cop${report.target.collapsedMirrors === 1 ? 'y' : 'ies'} folded`
     : '';
   lines.push(
-    `${c('bold', `skill-gate v${report.version}`, useColor)}  •  scanned ${report.target.skillsCount} skill(s)${mirrorNote} (${elapsed}s, offline)`
+    `${c('bold', `skill-gate v${report.version}`, useColor)}  •  scanned ${report.target.skillsCount} skill(s)${mirrorNote} (${elapsed}s, ${report.target.cloned ? 'git clone + local analysis' : 'offline'})`
   );
   lines.push(`target: ${report.target.source}`);
   lines.push('');
@@ -91,6 +91,9 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     lines.push(
       `  ${padRight('L3 Largest ref', 20)} ${padRight(fmtNum(t.maxReferenceDetail.tokens), 13)} ${padRight('—', 13)} ${padRight(t.maxReferenceDetail.file, 26)} ${l3Badge}`
     );
+  }
+  if (t.otherAgentsL1 > 0) {
+    lines.push(`  ${c('dim', `L1 counts skills Claude Code loads. Another ${fmtNum(t.otherAgentsL1)} tokens/turn are in skills only other agents load (.agents/skills without a .claude copy, ~/.codex/skills).`, useColor)}`);
   }
   for (const w of t.dataBloatWarnings || []) {
     lines.push(`  ${c('yellow', w.ruleId, useColor)} ${w.file} — ${w.message}`);

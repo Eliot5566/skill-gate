@@ -441,6 +441,32 @@ async function run() {
     }
   });
 
+  await test('Local fleet: ~/.codex/skills is scanned; skills Claude Code does not load are kept out of L1', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-home-'));
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-work-'));
+    try {
+      const mk = (dir, name) => {
+        fs.mkdirSync(path.join(home, dir, name), { recursive: true });
+        fs.writeFileSync(path.join(home, dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: Does ${name} things for the user when asked about ${name}.\n---\n# ${name}\n`);
+      };
+      mk('.claude/skills', 'alpha');
+      mk('.agents/skills', 'beta');
+      mk('.codex/skills/.system', 'gamma');
+      const cli = path.join(root, 'bin', 'skill-gate.mjs');
+      const res = spawnSync(process.execPath, [cli, '--local-only', '--json'], { cwd: work, env: { ...process.env, HOME: home, USERPROFILE: home } });
+      const r = JSON.parse(res.stdout.toString());
+      assert.equal(r.target.skillsCount, 3);
+      assert.ok(r.target.source.includes(path.join('.codex', 'skills')));
+      const alpha = r.tokens.skills.find(s => s.name === 'alpha').l1AlwaysOn;
+      assert.equal(r.tokens.perTurnStartupAdded, alpha, 'only the .claude skill counts for Claude Code');
+      assert.ok(r.tokens.otherAgentsL1 > 0);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   console.log(`\nAll ${passed} tests passed.`);
 }
 
