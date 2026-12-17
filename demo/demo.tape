@@ -6,26 +6,26 @@ Output demo/skill-gate.gif
 
 Set Shell "bash"
 Set FontSize 18
-Set Width 1200
+Set Width 1440
 Set Height 720
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 40ms
 Set Padding 20
 
 Hide
-Type "alias skill-gate='node $PWD/bin/skill-gate.mjs' && cd $(mktemp -d) && git clone -q --depth 1 https://github.com/BagelHole/devops-security-agent-skills && git clone -q --depth 1 https://github.com/obsidianmd/obsidian-skills && clear"
+Type `export SG_HOME=$PWD && alias skill-gate='node "$SG_HOME/bin/skill-gate.mjs"' && cd $(mktemp -d) && git clone -q --depth 1 https://github.com/BagelHole/devops-security-agent-skills && git clone -q --depth 1 https://github.com/obsidianmd/obsidian-skills && clear`
 Enter
 Sleep 10s
 Show
 
 # 1) A 163-skill pack: verdict, always-on token tax, collisions, gate decision
-Type "skill-gate add ./devops-security-agent-skills -g --dry-run | grep -E 'scanned|VERDICT|L1 Always|HIGH   0\.5|GATE'"
+Type "skill-gate add ./devops-security-agent-skills -g --dry-run | grep -E 'VERDICT|L1 Always|HIGH   0\.5|GATE'"
 Sleep 300ms
 Enter
 Sleep 6s
 
 # 2) A clean pack passes and is forwarded to npx skills add
-Type "clear && skill-gate add ./obsidian-skills -g --dry-run | grep -E 'scanned|VERDICT|L1 Always|GATE|DRY-RUN'"
+Type "clear && skill-gate add ./obsidian-skills -g --dry-run | grep -E 'VERDICT|L1 Always|GATE|DRY-RUN'"
 Sleep 300ms
 Enter
 Sleep 5s
