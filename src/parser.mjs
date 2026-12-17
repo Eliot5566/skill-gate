@@ -17,7 +17,12 @@ export const SAFE_STATIC_BINARY_EXTENSIONS = new Set([
   '.mp4', '.mov', '.webm'
 ]);
 
+// Folders skipped while *locating* skills in a repo.
 const IGNORED_DIRS = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv', 'dist', 'build']);
+// Inside a skill folder everything ships with the skill, so only VCS metadata and caches are skipped.
+// Vendored dependency trees are too large to scan line by line; they are reported instead (SG-BIN-02).
+const SKILL_SKIP_DIRS = new Set(['.git', '__pycache__']);
+export const VENDORED_DIRS = new Set(['node_modules', '.venv', 'venv', 'site-packages']);
 
 export function parseFrontmatter(content) {
   const normalized = content.replace(/^\uFEFF/, '');
@@ -33,12 +38,32 @@ export function parseFrontmatter(content) {
   let currentKey = null;
   let blockMode = null;
   let mapParent = null;
+  let pendingEmpty = false; // `key:` with an empty value; the next indented line decides map / list / plain scalar
 
   for (const line of lines) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
+    if (!line.trim() || (line.trim().startsWith('#') && !blockMode)) continue;
 
     if (/^\s+/.test(line) && currentKey) {
       const trimmed = line.trim();
+      if (pendingEmpty) {
+        pendingEmpty = false;
+        if (/^-(\s|$)/.test(trimmed)) {
+          data[currentKey] = [];
+          blockMode = 'list';
+        } else if (/^([A-Za-z0-9_.-]+):(\s|$)/.test(trimmed)) {
+          data[currentKey] = {};
+          mapParent = data[currentKey];
+        } else {
+          // YAML plain multi-line scalar: `description:` followed by indented prose
+          data[currentKey] = '';
+          blockMode = 'plain';
+        }
+      }
+      if (blockMode === 'list') {
+        const item = trimmed.replace(/^-\s*/, '');
+        if (Array.isArray(data[currentKey]) && item) data[currentKey].push(stripQuotes(item));
+        continue;
+      }
       if (blockMode) {
         data[currentKey] = (data[currentKey] ? data[currentKey] + ' ' : '') + trimmed;
         continue;
@@ -54,6 +79,8 @@ export function parseFrontmatter(content) {
       continue;
     }
 
+    if (pendingEmpty) data[currentKey] = {};
+    pendingEmpty = false;
     blockMode = null;
     mapParent = null;
 
@@ -66,13 +93,18 @@ export function parseFrontmatter(content) {
 
     if (val === '') {
       data[key] = {};
-      mapParent = data[key];
-    } else if (val === '>' || val === '|-' || val === '|' || val === '>-') {
+      pendingEmpty = true;
+    } else if (/^[>|][+-]?$/.test(val)) {
       data[key] = '';
       blockMode = val;
     } else {
       data[key] = stripQuotes(val);
     }
+  }
+
+  // Lists such as `allowed-tools:\n  - Bash\n  - Read` are exposed as a comma-separated string.
+  for (const [k, v] of Object.entries(data)) {
+    if (Array.isArray(v)) data[k] = v.join(', ');
   }
 
   return { data, body, frontmatterRaw, hasFrontmatter: true };
@@ -101,10 +133,15 @@ export function hasExecutableMagicBytes(buffer) {
   return false;
 }
 
+/** Native executable formats (ELF / PE / Mach-O). A `#!` script is readable text and is scanned as code. */
+export function hasNativeExecutableMagic(buffer) {
+  return hasExecutableMagicBytes(buffer) && !(buffer[0] === 0x23 && buffer[1] === 0x21);
+}
+
 export function isProbablyBinary(filePath, buffer) {
   const ext = path.extname(filePath).toLowerCase();
   if (ext && TEXT_EXTENSIONS.has(ext)) return false;
-  if (hasExecutableMagicBytes(buffer)) return true;
+  if (hasNativeExecutableMagic(buffer)) return true;
   const sampleLen = Math.min(buffer.length, 4096);
   let nulls = 0;
   for (let i = 0; i < sampleLen; i++) {
@@ -129,7 +166,7 @@ export function shannonEntropy(str) {
   return entropy;
 }
 
-function walkFiles(dir, rootDir, out = []) {
+function walkFiles(dir, rootDir, out = [], vendored = []) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -137,10 +174,14 @@ function walkFiles(dir, rootDir, out = []) {
     return out;
   }
   for (const entry of entries) {
-    if (IGNORED_DIRS.has(entry.name)) continue;
+    if (SKILL_SKIP_DIRS.has(entry.name)) continue;
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      walkFiles(fullPath, rootDir, out);
+      if (VENDORED_DIRS.has(entry.name)) {
+        vendored.push(path.relative(rootDir, fullPath).replace(/\\/g, '/'));
+        continue;
+      }
+      walkFiles(fullPath, rootDir, out, vendored);
     } else if (entry.isFile() || entry.isSymbolicLink()) {
       out.push({
         fullPath,
@@ -190,34 +231,28 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
   const skills = [];
   const seenKeys = new Map();
 
-  for (const skillDir of skillDirs) {
+  // Shallowest first, so the representative of a multi-host pack is e.g. skills/x rather than tests/fixtures/.claude/skills/x.
+  const orderedDirs = [...skillDirs].sort((a, b) => a.split(path.sep).length - b.split(path.sep).length || (a < b ? -1 : 1));
+  for (const skillDir of orderedDirs) {
     const skillMdPath = path.join(skillDir, 'SKILL.md');
     const rawContent = fs.readFileSync(skillMdPath, 'utf8');
-    const contentHash = crypto
-      .createHash('sha256')
-      .update(rawContent.replace(/\r\n/g, '\n'))
-      .digest('hex')
-      .slice(0, 16);
-
     const parsed = parseFrontmatter(rawContent);
-    const folderName = path.basename(skillDir);
+    const isRoot = skillDir === searchRoot;
+    const dirName = path.basename(skillDir);
     const skillName = typeof parsed.data.name === 'string' && parsed.data.name.trim()
       ? parsed.data.name.trim()
-      : folderName;
+      : dirName;
+    // A SKILL.md at the scan root lives in a clone/temp folder whose name is meaningless: label it by skill name.
+    const folderName = isRoot ? skillName : dirName;
+    const relDir = path.relative(searchRoot, skillDir).replace(/\\/g, '/') || '.';
 
-    const dedupKey = dedupByName ? skillName : `${skillName}::${contentHash}`;
-    if ((deduplicateMirrors || dedupByName) && seenKeys.has(dedupKey)) {
-      const canonical = seenKeys.get(dedupKey);
-      canonical.mirrors = (canonical.mirrors || 1) + 1;
-      canonical.mirrorPaths.push(path.relative(searchRoot, skillDir).replace(/\\/g, '/') || '.');
-      continue;
-    }
-
-    const files = walkFiles(skillDir, skillDir).map(f => {
+    const vendoredDirs = [];
+    const files = walkFiles(skillDir, skillDir, [], vendoredDirs).map(f => {
       let buffer;
       let isBinary = false;
       let isSafeStaticAsset = false;
       let hasExecMagic = false;
+      let isShebang = false;
       let text = '';
       let sizeBytes = 0;
       let isExecutable = false;
@@ -226,7 +261,8 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
         sizeBytes = fstat.size;
         isExecutable = Boolean(fstat.mode & 0o111);
         buffer = fs.readFileSync(f.fullPath);
-        hasExecMagic = hasExecutableMagicBytes(buffer);
+        hasExecMagic = hasNativeExecutableMagic(buffer);
+        isShebang = buffer.length >= 2 && buffer[0] === 0x23 && buffer[1] === 0x21;
         isBinary = isProbablyBinary(f.fullPath, buffer);
         const ext = path.extname(f.fullPath).toLowerCase();
         if (isBinary && SAFE_STATIC_BINARY_EXTENSIONS.has(ext) && !hasExecMagic && !isExecutable) {
@@ -238,26 +274,56 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
       } catch {
         // ignore broken symlink or unreadable file
       }
-      return { ...f, sizeBytes, isBinary, isSafeStaticAsset, hasExecMagic, isExecutable, text };
+      return { ...f, buffer, sizeBytes, isBinary, isSafeStaticAsset, hasExecMagic, isShebang, isExecutable, text };
     });
 
+    // Mirror identity covers every file in the skill folder, not just SKILL.md: a mirror with an
+    // identical SKILL.md but a different script must still be scanned.
+    const hash = crypto.createHash('sha256');
+    for (const f of [...files].sort((a, b) => (a.relPath < b.relPath ? -1 : 1))) {
+      hash.update(f.relPath).update('\0');
+      hash.update(f.isBinary ? (f.buffer || Buffer.alloc(0)) : f.text.replace(/\r\n/g, '\n')).update('\0');
+    }
+    const contentHash = hash.digest('hex').slice(0, 16);
+    for (const f of files) delete f.buffer;
+
+    const dedupKey = dedupByName ? skillName : `${skillName}::${contentHash}`;
+    if ((deduplicateMirrors || dedupByName) && seenKeys.has(dedupKey)) {
+      const canonical = seenKeys.get(dedupKey);
+      canonical.mirrors = (canonical.mirrors || 1) + 1;
+      canonical.mirrorPaths.push(relDir);
+      if (dedupByName && canonical.contentHash !== contentHash) {
+        // --dedup-by-name folds differing copies for token/collision math, but their files are still security-scanned.
+        canonical.variants.push({ relDir, files, folderName });
+      }
+      continue;
+    }
+
+    const fm = parsed.data;
+    const str = v => (typeof v === 'string' ? v.trim() : '');
     const skillObj = {
       dir: skillDir,
+      relDir,
+      isRoot,
       folderName,
       skillMdPath,
       name: skillName,
-      description: typeof parsed.data.description === 'string' ? parsed.data.description.trim() : '',
-      allowedTools: typeof parsed.data['allowed-tools'] === 'string' ? parsed.data['allowed-tools'].trim() : '',
-      compatibility: typeof parsed.data.compatibility === 'string' ? parsed.data.compatibility.trim() : '',
-      license: typeof parsed.data.license === 'string' ? parsed.data.license.trim() : '',
+      description: str(fm.description),
+      whenToUse: str(fm.when_to_use),
+      disableModelInvocation: str(fm['disable-model-invocation']).toLowerCase() === 'true',
+      allowedTools: str(fm['allowed-tools']),
+      compatibility: str(fm.compatibility),
+      license: str(fm.license),
       hasFrontmatter: parsed.hasFrontmatter,
-      frontmatter: parsed.data,
+      frontmatter: fm,
       frontmatterRaw: parsed.frontmatterRaw,
       body: parsed.body,
       rawContent,
       contentHash,
       mirrors: 1,
-      mirrorPaths: [path.relative(searchRoot, skillDir).replace(/\\/g, '/') || '.'],
+      mirrorPaths: [relDir],
+      variants: [],
+      vendoredDirs,
       files
     };
 
@@ -267,7 +333,32 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
     skills.push(skillObj);
   }
 
-  return skills;
+  return foldHostVariants(skills);
+}
+
+/**
+ * Multi-host packs ship the same skill once per agent (.claude/skills/x, .cursor/skills/x, .codex/skills/x ...),
+ * often with small per-host edits, so the SKILL.md hashes differ. An installer puts only one of them in place,
+ * so copies that share both the frontmatter name and the folder name are folded into one skill for token and
+ * collision math. Every copy's files are still security-scanned (see `variants`).
+ * Same name in *different* folders is a real shadowing problem and is left for the collision detector.
+ */
+function foldHostVariants(skills) {
+  const byKey = new Map();
+  const out = [];
+  for (const s of skills) {
+    const key = `${s.name}::${s.folderName}`;
+    const canonical = byKey.get(key);
+    if (!canonical) {
+      byKey.set(key, s);
+      out.push(s);
+      continue;
+    }
+    canonical.mirrors += s.mirrors;
+    canonical.mirrorPaths.push(...s.mirrorPaths);
+    canonical.variants.push({ relDir: s.relDir, files: s.files, folderName: s.folderName }, ...s.variants);
+  }
+  return out;
 }
 
 export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {}) {
@@ -291,14 +382,19 @@ export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {})
     });
   }
   if (scope === 'project' || scope === 'all') {
-    candidatePairs.push({
-      agents: path.join(cwd, '.agents', 'skills'),
-      claude: path.join(cwd, '.claude', 'skills'),
-      label: './'
-    });
+    // Claude Code loads project skills from the start directory and every parent up to the repository root.
+    for (const dir of projectDirsUpToRepoRoot(cwd, home)) {
+      const rel = path.relative(cwd, dir).replace(/\\/g, '/');
+      candidatePairs.push({
+        agents: path.join(dir, '.agents', 'skills'),
+        claude: path.join(dir, '.claude', 'skills'),
+        label: rel ? `${rel}/` : './'
+      });
+    }
   }
 
   const seenDirs = new Set();
+  const seenContent = new Set();
   const skills = [];
   const visibilityIssues = [];
   const searchedPaths = [];
@@ -317,8 +413,11 @@ export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {})
       const real = (() => {
         try { return fs.realpathSync(s.dir); } catch { return s.dir; }
       })();
-      if (!seenDirs.has(real)) {
+      // Symlinked installs share a realpath; copied installs (e.g. Windows without symlink rights) share content.
+      const contentKey = `${pair.label}::${s.name}::${s.contentHash}`;
+      if (!seenDirs.has(real) && !seenContent.has(contentKey)) {
         seenDirs.add(real);
+        seenContent.add(contentKey);
         skills.push(s);
       }
     }
@@ -330,11 +429,27 @@ export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {})
           scope: pair.label,
           count: missingInClaude.length,
           names: missingInClaude.map(s => s.name),
-          message: `Found ${missingInClaude.length} skill(s) in ${pair.label}.agents/skills missing symlink in ${pair.label}.claude/skills.`
+          message: `${missingInClaude.length} skill(s) in ${pair.label}.agents/skills have no copy or symlink in ${pair.label}.claude/skills, so Claude Code will not load them (Codex, Cursor, Gemini CLI and Copilot read .agents/skills directly): ${missingInClaude.map(s => s.name).slice(0, 8).join(', ')}${missingInClaude.length > 8 ? ', ...' : ''}.`
         });
       }
     }
   }
 
   return { skills, visibilityIssues, searchedPaths };
+}
+
+function projectDirsUpToRepoRoot(cwd, home) {
+  const dirs = [];
+  let dir = path.resolve(cwd);
+  for (let i = 0; i < 40; i++) {
+    if (dir !== path.resolve(home)) dirs.push(dir);
+    if (fs.existsSync(path.join(dir, '.git'))) break;
+    const parent = path.dirname(dir);
+    if (parent === dir || dir === path.resolve(home)) {
+      // Not inside a repository: only the start directory counts.
+      return dirs.slice(0, 1);
+    }
+    dir = parent;
+  }
+  return dirs;
 }

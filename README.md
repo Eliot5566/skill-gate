@@ -8,7 +8,7 @@ Stop running `npx skills add` blind. Replace it with:
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
-![skill-gate demo: a 163-skill pack is blocked, a clean pack passes](demo/skill-gate.gif)
+![skill-gate demo: a 163-skill pack is stopped for review, a clean pack passes](demo/skill-gate.gif)
 
 > `npx skills` warns: *"Review skills before use; they run with full agent permissions."*  
 > Nobody reads 163 Markdown files and 40 Python scripts by hand. **`skill-gate` scans, scores, diffs, and blocks unsafe installs in milliseconds — zero dependencies, offline-capable, free forever.**
@@ -23,26 +23,44 @@ npx @eliot5566/skill-gate add owner/repo -g
 
 | Repository | Skills | L1 / Turn | L2 Max Body | Crit / High | Collisions | Verdict |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`obsidianmd/obsidian-skills`** | 7 | `+621` | `4,734` | `0 / 0` | `0` | **PASS · 100** |
-| **`zarazhangrui/frontend-slides`** | 1 | `+104` | `7,290` | `0 / 0` | `0` | **PASS · 98** |
-| **`cloudflare/security-audit-skill`** | 2 | `+288` | `10,345` | `0 / 0` | `1` | WARN · 90 |
-| **`mattpocock/skills`** | 39 | `+2,370` | `3,279` | `0 / 1` | `3` | WARN · 80 |
-| **`vercel-labs/agent-skills`** | 9 | `+849` | `4,387` | `0 / 0` | `1` | WARN · 72 |
-| **`anthropics/skills`** | 20 | `+2,931` | **`29,947`** | `0 / 1` | `0` | WARN · 36 |
-| **`mvanhorn/last30days-skill`** | 1 | **`+37`** | `7,952` | `0 / 6` | `0` | WARN · 0 |
-| **`BagelHole/devops-security-agent-skills`** | 163 | **`+11,461`** | `11,120` | `17 / 7` | `30` | BLOCK · 0 |
+| **`zarazhangrui/frontend-slides`** | 1 | `+81` | `6,174` | `0 / 0` | `0` | **PASS · 100** |
+| **`obsidianmd/obsidian-skills`** | 7 | `+489` | `4,620` | `0 / 0` | `0` | **PASS · 100** |
+| **`cloudflare/security-audit-skill`** | 2 | `+229` | `8,409` | `0 / 0` | `1` | WARN · 98 |
+| **`obra/superpowers`** | 15 | `+771` | `4,575` | `0 / 0` | `1` | WARN · 96 |
+| **`pbakaus/impeccable`** | 1 (22 per-host copies) | `+137` | `1,648` | `0 / 0` | `0` | WARN · 90 |
+| **`mattpocock/skills`** | 39 | `+963` | `2,919` | `0 / 1` | `3` | WARN · 80 |
+| **`vercel-labs/agent-skills`** | 9 | `+779` | `3,900` | `0 / 0` | `1` | WARN · 76 |
+| **`anthropics/skills`** | 20 | `+2,324` | **`27,276`** | `0 / 1` | `0` | WARN · 68 |
+| **`mvanhorn/last30days-skill`** | 1 | **`+32`** | `6,532` | `0 / 6` | `0` | WARN · 40 |
+| **`BagelHole/devops-security-agent-skills`** | 163 | **`+8,765`** | `10,564` | `0 / 17` | `30` | WARN · 0 |
 
-`HIGH` on `SG-EXF-01` means **REVIEW**: a script reads a named API credential (for example `FOO_API_KEY`) and makes outbound HTTP, which is how a normal API client authenticates. `CRITICAL` is reserved for credential files (`~/.ssh`, `~/.aws`, `/etc/passwd`), full environment dumps, secrets placed in a request body, and known exfiltration endpoints (webhook.site, paste sites, tunnels, raw IPs).
+Scanned against an empty fleet (your installed skills do not affect these numbers). How to read it:
+
+- **`HIGH` means REVIEW, not malware.** `SG-EXF-01` HIGH: a script reads a named API credential (e.g. `FOO_API_KEY`) and makes outbound HTTP, which is how a normal API client authenticates. `SG-EXF-02` HIGH: docs tell the agent to pipe an official HTTPS installer into a shell (`curl -fsSL https://ollama.com/install.sh | sh`). `SG-CRED-01` HIGH: a script opens browser cookie databases or the OS keychain.
+- **`CRITICAL` (BLOCK)** is reserved for credential files (`~/.ssh/id_rsa`, `~/.aws`, `/etc/passwd`), full environment dumps, secrets placed in a request body, known exfiltration endpoints (webhook.site, paste sites, tunnels, raw IPs), pipe-to-shell inside scripts or over plain HTTP, hidden HTML comments / invisible Unicode, prompt-override text, and base64 payloads.
+- **Score** = 100 minus a weight per distinct problem (CRITICAL 40, HIGH 20, MEDIUM 8, LOW 2). The same rule repeated inside one skill counts once, LOW counts at most 10 in total, and any CRITICAL caps the score at 39. Scores are per repo, so large packs (163 skills) accumulate more distinct findings than single-skill repos.
+- **L1** follows Claude Code: `name` + `description` + `when_to_use` (truncated at 1,536 characters in the skill listing). Skills with `disable-model-invocation: true` are not in the listing and cost 0 (24 of mattpocock's 39 skills).
 
 *Full interactive leaderboard: <https://eliot5566.github.io/skill-gate/> (regenerate with `npm run benchmark && npm run leaderboard`).*
 
----
+### Token accuracy
 
-## Daily-Driver Commands (v0.3.0)
+The default zero-dependency estimator was checked against `tiktoken` `o200k_base` on ~6,000 skill files from 19 public skill repos: per-file median error is about 1-5% (descriptions, bodies, references, scripts), and repo totals for L1/L2 land within about ±6% (worst case −11% on descriptions full of rare product names). Claude's own tokenizer is not public and generally counts somewhat more than `o200k_base`, so treat all numbers as estimates. For `o200k_base` counts run with `--exact` and `tiktoken` installed in the current project or next to skill-gate:
 
 ```bash
-# 1. Safe install wrapper (scans first, blocks CRITICAL, forwards clean installs to npx skills add)
+npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
+```
+
+---
+
+## Daily-Driver Commands (v0.4.0)
+
+```bash
+# 1. Safe install wrapper (scans first, blocks CRITICAL, forwards clean installs to npx skills add).
+#    With --skill, only the selected skills are scanned and gated.
 npx @eliot5566/skill-gate add owner/repo --skill my-skill -g --dry-run
+
+# Targets: owner/repo, owner/repo/sub/path, https://github.com/owner/repo/tree/<ref>/<path>, or a local folder
 
 # 2. Upstream update diff auditor (only flags NEW findings, token deltas, and new collisions)
 npx @eliot5566/skill-gate diff ./old-skills ./new-skills
@@ -50,7 +68,8 @@ npx @eliot5566/skill-gate diff ./old-skills ./new-skills
 # 3. Audit all skills already installed on your machine
 npx @eliot5566/skill-gate --local-only
 
-# 4. Fold multi-host mirrored copies sharing the same frontmatter name
+# 4. Per-host copies (.claude/skills/x, .cursor/skills/x, ...) are folded automatically and every copy is
+#    still security-scanned. --dedup-by-name also folds same-name skills that live in different folders.
 npx @eliot5566/skill-gate owner/repo --dedup-by-name
 
 # 5. Generate a README trust badge for your own skill repo
@@ -59,10 +78,19 @@ npx @eliot5566/skill-gate . --offline --badge
 
 ## Security & Token Rules
 
-- **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01`, `SG-SPEC-01/02`)** with safe media/font magic-byte allowlist (still blocks spoofed ELF/PE/Mach-O/shebang!) and defensive security-doc calibration.
+- **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, vendored `node_modules`/`.venv` reported, and defensive security-doc calibration.
 - **3-Layer Token Budget** (`L1` always-on startup tax, `L2` activation body, `L3` on-demand refs + `L3-DATA-BLOAT` > 25K warning). Pass `--exact` to use local `tiktoken` (`o200k_base`) when installed.
-- **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs, and `.agents/skills` vs `.claude/skills` symlink visibility).
+- **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). Installed skills are read from `~/.agents/skills`, `~/.claude/skills`, and `.agents/skills` / `.claude/skills` in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). Re-scanning a skill you already have installed shows `SAME` instead of a collision.
 - **CI Integration**: `--json`, `--sarif` (GitHub Security tab), and a drop-in GitHub Action at [`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml).
+
+## Exit Codes
+
+| Code | Meaning |
+| :---: | :--- |
+| `0` | PASS |
+| `1` | WARN (review recommended) |
+| `2` | BLOCK (critical finding), or WARN with `--strict` |
+| `3` | Nothing was scanned: path or URL not found, clone failed, or no `SKILL.md` in the target |
 
 ## Local Development
 

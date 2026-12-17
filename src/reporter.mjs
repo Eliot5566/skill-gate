@@ -28,7 +28,7 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
   const lines = [];
   const elapsed = (report.durationMs / 1000).toFixed(2);
   const mirrorNote = report.target.collapsedMirrors > 0
-    ? `, ${report.target.collapsedMirrors} mirror(s) deduped`
+    ? `, ${report.target.collapsedMirrors} per-host cop${report.target.collapsedMirrors === 1 ? 'y' : 'ies'} folded`
     : '';
   lines.push(
     `${c('bold', `skill-gate v${report.version}`, useColor)}  •  scanned ${report.target.skillsCount} skill(s)${mirrorNote} (${elapsed}s, offline)`
@@ -96,7 +96,7 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     lines.push(`  ${c('yellow', w.ruleId, useColor)} ${w.file} — ${w.message}`);
   }
   if (report.target.skillsCount > 3 && t.perTurnStartupAdded > 400) {
-    lines.push(`  ${c('cyan', 'Tip:', useColor)} Install selectively → npx skills add ${report.target.source} --skill <name>`);
+    lines.push(`  ${c('cyan', 'Tip:', useColor)} Install selectively → npx @eliot5566/skill-gate add ${report.target.source} --skill <name>`);
   }
   lines.push('');
 
@@ -106,6 +106,10 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     lines.push(`  ${c('green', 'PASS', useColor)}   No shadowing or trigger collisions found.`);
   } else {
     for (const col of report.collisions) {
+      if (col.type === 'INSTALLED') {
+        lines.push(`  ${c('dim', 'SAME  ', useColor)} ${padRight('1.00', 5)} "${col.incomingSkill}" is already installed with identical content`);
+        continue;
+      }
       const colColor = col.level === 'HIGH' ? 'red' : 'yellow';
       const label = col.type === 'SHADOW' ? 'SHADOW' : col.level;
       lines.push(
@@ -115,7 +119,10 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
       if (col.sharedTokens.length) {
         lines.push(`         Shared triggers: ${col.sharedTokens.join(', ')}`);
       }
-      lines.push(`         ${c('dim', '→ Narrow description or add "Do NOT use for..." boundary.', useColor)}`);
+      lines.push(`         ${c('dim', col.type === 'SHADOW' ? '→ Rename one skill, or keep only one copy installed.' : '→ Narrow description or add "Do NOT use for..." boundary.', useColor)}`);
+    }
+    if (report.collisionsTotal > report.collisions.length) {
+      lines.push(`  … ${fmtNum(report.collisionsTotal - report.collisions.length)} more pair(s) not shown (${fmtNum(report.collisionsTotal)} total; --json lists the top ${report.collisions.length}).`);
     }
     for (const gw of report.greedyWarnings) {
       lines.push(`  ${c('yellow', 'GREEDY', useColor)} "${gw.incomingSkill}" — ${gw.message}`);
@@ -137,6 +144,8 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
   return lines.join('\n');
 }
 
+const SECURITY_SEVERITY = { CRITICAL: '9.5', HIGH: '7.5', MEDIUM: '5.0', LOW: '2.0', INFO: '0.0' };
+
 export function formatSarif(report) {
   const levelMap = {
     CRITICAL: 'error',
@@ -152,8 +161,14 @@ export function formatSarif(report) {
       ruleIds.set(f.ruleId, {
         id: f.ruleId,
         shortDescription: { text: f.message.slice(0, 120) },
-        help: { text: f.remediation || 'Review this skill file before installing.' }
+        help: { text: f.remediation || 'Review this skill file before installing.' },
+        properties: { 'security-severity': SECURITY_SEVERITY[f.severity] || '0.0' }
       });
+    } else {
+      const r = ruleIds.get(f.ruleId);
+      if (Number(SECURITY_SEVERITY[f.severity] || 0) > Number(r.properties['security-severity'])) {
+        r.properties['security-severity'] = SECURITY_SEVERITY[f.severity];
+      }
     }
   }
 
@@ -179,7 +194,8 @@ export function formatSarif(report) {
             locations: [
               {
                 physicalLocation: {
-                  artifactLocation: { uri: f.file },
+                  // Repo-relative path (e.g. skills/foo/scripts/x.py) so GitHub code scanning can map the alert.
+                  artifactLocation: { uri: f.path || f.file },
                   region: { startLine: Math.max(1, f.line || 1) }
                 }
               }
@@ -195,7 +211,9 @@ export function formatBadge(report) {
   const color =
     report.verdict === 'BLOCK' ? 'critical' :
     report.verdict === 'WARN' ? 'yellow' : 'brightgreen';
-  const label = encodeURIComponent('skill-gate');
-  const msg = encodeURIComponent(`${report.score}/100 ${report.verdict}`);
+  // shields.io static badges split label-message-color on '-': a literal dash must be written as '--'.
+  const esc = t => encodeURIComponent(t).replace(/-/g, '--').replace(/_/g, '__');
+  const label = esc('skill-gate');
+  const msg = esc(`${report.score}/100 ${report.verdict}`);
   return `[![skill-gate](https://img.shields.io/badge/${label}-${msg}-${color})](https://github.com/Eliot5566/skill-gate)`;
 }

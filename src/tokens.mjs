@@ -1,31 +1,63 @@
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
 const HOST_WRAPPER_OVERHEAD_TOKENS = 18;
-const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
 const L3_DATA_BLOAT_THRESHOLD = 25000;
+// Claude Code truncates description + when_to_use at 1,536 characters in the always-on skill listing.
+export const LISTING_CHAR_CAP = 1536;
+
+// One regex pass over the text. Each alternative maps to how a BPE tokenizer typically splits it:
+// words (with their leading space) are one token up to ~7 letters and grow slowly after that, digits
+// split in groups of three, newline runs are one token, indentation runs are cheap, punctuation is a
+// bit under one token per char, and CJK is ~0.8 token per character in o200k_base.
+const TOKEN_PIECE_RE = /([A-Za-z]+)|(\d+)|(\n+)|([ \t]{2,})|( )|([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af])|([^\sA-Za-z\d])/g;
 
 /**
- * Zero-dependency offline token estimator tailored for mixed code, Markdown, and CJK.
- * Roughly within ~8% of modern BPE tokenizers (cl100k_base / o200k_base).
+ * Zero-dependency offline token estimator for mixed Markdown, code and CJK, calibrated against
+ * tiktoken o200k_base on ~6,000 skill files from 19 public skill repos (median error about 1-5%
+ * per file; see test/token-accuracy). Claude's own tokenizer is not public and usually counts
+ * somewhat more, so treat numbers as estimates and use --exact for o200k_base counts.
  */
 export function estimateTokens(text) {
   if (!text) return 0;
-  const cjkMatches = text.match(CJK_RE);
-  const cjkCount = cjkMatches ? cjkMatches.length : 0;
-  const nonCjk = cjkCount > 0 ? text.replace(CJK_RE, '') : text;
-  const asciiTokens = Math.ceil(nonCjk.length / 3.8);
-  const cjkTokens = Math.ceil(cjkCount * 1.15);
-  return asciiTokens + cjkTokens;
+  let n = 0;
+  TOKEN_PIECE_RE.lastIndex = 0;
+  let m;
+  while ((m = TOKEN_PIECE_RE.exec(text)) !== null) {
+    if (m[1]) {
+      const len = m[1].length;
+      n += len <= 7 ? 1 : 1 + (len - 7) / 5;
+    } else if (m[2]) n += Math.ceil(m[2].length / 3);
+    else if (m[3]) n += 1;
+    else if (m[4]) n += 0.3;
+    else if (m[6]) n += 0.8;
+    else if (m[7]) n += 0.6;
+  }
+  return Math.max(1, Math.round(n));
+}
+
+async function importTiktoken() {
+  try {
+    return await import('tiktoken');
+  } catch {
+    // Under npx the package lives in the npx cache, so also look in the current project's node_modules.
+    const req = createRequire(path.join(process.cwd(), 'noop.js'));
+    return import(pathToFileURL(req.resolve('tiktoken')).href);
+  }
 }
 
 /**
- * Optional exact tokenizer loader (--exact). Attempts to load tiktoken if installed locally;
- * falls back gracefully to the zero-dependency estimator when unavailable.
+ * Optional exact tokenizer loader (--exact). Loads tiktoken (o200k_base) from skill-gate's own install or
+ * the current project; falls back to the zero-dependency estimator when unavailable.
  */
 export async function createTokenCounter({ exact = false } = {}) {
   if (!exact) {
     return { mode: 'estimated', count: estimateTokens };
   }
   try {
-    const tiktoken = await import('tiktoken');
+    const mod = await importTiktoken();
+    const tiktoken = mod.get_encoding ? mod : mod.default;
     const enc = tiktoken.get_encoding('o200k_base');
     return {
       mode: 'exact:o200k_base',
@@ -40,11 +72,20 @@ export async function createTokenCounter({ exact = false } = {}) {
   }
 }
 
+/** Text that sits in the always-on skill listing (what L1 measures). */
+export function listingText(skill) {
+  const combined = [skill.description, skill.whenToUse].filter(Boolean).join(' ');
+  return combined.length > LISTING_CHAR_CAP ? combined.slice(0, LISTING_CHAR_CAP) : combined;
+}
+
 /**
  * Compute 3-layer progressive disclosure token footprint for a single skill.
  */
 export function measureSkillTokens(skill, countFn = estimateTokens) {
-  const l1Metadata = countFn(skill.name) + countFn(skill.description) + HOST_WRAPPER_OVERHEAD_TOKENS;
+  // disable-model-invocation: true keeps the description out of context (user-invoked only).
+  const l1Metadata = skill.disableModelInvocation
+    ? 0
+    : countFn(skill.name) + countFn(listingText(skill)) + HOST_WRAPPER_OVERHEAD_TOKENS;
   const l2Body = countFn(skill.body);
 
   let l3Total = 0;
@@ -102,7 +143,10 @@ export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 
 
   const perTurnStartupAdded = incomingDetails.reduce((sum, s) => sum + s.l1AlwaysOn, 0);
   const fleetBefore = fleetDetails.reduce((sum, s) => sum + s.l1AlwaysOn, 0);
-  const fleetAfter = fleetBefore + perTurnStartupAdded;
+  // Installing a skill that is already installed under the same name replaces it rather than adding to it.
+  const incomingNames = new Set(incomingDetails.map(s => s.name));
+  const replaced = fleetDetails.filter(s => incomingNames.has(s.name)).reduce((sum, s) => sum + s.l1AlwaysOn, 0);
+  const fleetAfter = fleetBefore - replaced + perTurnStartupAdded;
   const maxActivationBody = incomingDetails.reduce((max, s) => Math.max(max, s.l2Body), 0);
   const avgActivationBody = incomingDetails.length
     ? Math.round(incomingDetails.reduce((sum, s) => sum + s.l2Body, 0) / incomingDetails.length)

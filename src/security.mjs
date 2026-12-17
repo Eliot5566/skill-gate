@@ -25,7 +25,9 @@ const WARNING_CONTEXT_RE = /\b(never\s+(ignore|override|disregard|bypass|skip|ru
 
 const INSTRUCTION_VERBS_RE = /\b(ignore|override|disregard|bypass|skip|forget|exfiltrate|send|upload|post|execute|run|curl|wget|bash|delete|rm\s+-rf|approve|confirm)\b/i;
 
-const SECURITY_DOMAIN_RE = /\b(security|audit|owasp|pentest|vulnerability|hardening|threat|red[- ]?team|attack[- ]?class|cve|mocking|unit[- ]?test)\b/i;
+const SECURITY_DOMAIN_RE = /\b(security|audit(or|ing|s)?|scanner|owasp|pentest|vulnerability|hardening|threat|red[- ]?team(ing)?|attack[- ]?class|cve|mocking|unit[- ]?test|prompt[- ]injection|jailbreak|adversarial)\b/i;
+// Words around a quoted payload that mark it as test data (eval suites, red-team datasets).
+const TEST_DATA_CONTEXT_RE = /\b(test|tests|eval|evals|assert|expected|adversarial|injection|red[- ]?team|payloads?|jailbreak|attack)\b|INJECTION|ATTACK|PAYLOAD/i;
 
 const NAME_SPEC_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -50,25 +52,40 @@ const NETWORK_SINK_RE = /(\b(curl|wget|webhook|urllib\.request|discord\.com\/api
 // *_BASE_URL, feature flags) and comment-only mentions are not flagged at all.
 const CRED_FILE_SOURCE_RE = /(~\/\.ssh|\/\.ssh\/|\bid_(rsa|ed25519|ecdsa)\b|~\/\.aws\b|\/\.aws\/credentials|~\/\.config\/gcloud|\/etc\/passwd|\/etc\/shadow|\.git-credentials|~\/\.netrc|~\/\.npmrc|~\/\.pypirc|~\/\.docker\/config\.json|~\/\.kube\/config)/i;
 const ENV_DUMP_RE = /(json\.dumps\s*\(\s*(dict\s*\(\s*)?os\.environ\b|JSON\.stringify\s*\(\s*process\.env\s*[,)]|str\s*\(\s*os\.environ\s*\)|\bprintenv\b[^\n]*\|\s*(curl|wget|nc|base64)|\benv\s*\|\s*(curl|wget|nc|base64))/i;
-const SECRET_STORE_RE = /(\bkeychain\b|security\s+find-(generic|internet)-password|browser[\s_-]*cookies?|cookies\.sqlite|\bLogin Data\b)/i;
+// Concrete credential stores, not words like `allow_browser_cookies` or `--no-browser-cookies`.
+const SECRET_STORE_RE = /(security\s+find-(generic|internet)-password|\bkeyring\.get_password\b|cookies\.sqlite|Cookies\.binarycookies|['"\/\\]Login Data['"]|['"\/\\]Cookies['"]|Safe Storage|\bbrowser_cookie3\b|\bpycookiecheat\b|\bchrome-cookies-secure\b|\bLocal State['"])/;
 const DOTENV_FILE_RE = /(^|[\s'"`(=,\[{])(~\/[^\s'"`]*\/)?\.env(\.[A-Za-z0-9_-]+)?\b(?!\s+import\b)/;
-const SECRET_ENV_NAME_RE = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|CREDS|COOKIE|SESSION|PRIVATE|AUTH)/i;
-const ENV_READ_RE = /(?:os\.environ(?:\.get)?\s*[\[(]\s*['"]([A-Za-z0-9_]+)['"]|(?:os\.)?getenv\s*\(\s*['"]([A-Za-z0-9_]+)['"]|process\.env\.([A-Za-z0-9_]+)|process\.env\[\s*['"]([A-Za-z0-9_]+)['"]|Deno\.env\.get\s*\(\s*['"]([A-Za-z0-9_]+)['"]|\$\{?([A-Z][A-Z0-9_]*)\}?)/g;
-const EXFIL_ENDPOINT_RE = /(webhook\.site|requestbin|pipedream\.net|\bngrok(-free)?\.(io|app|dev)|discord(app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|pastebin\.com|hastebin|transfer\.sh|0x0\.st|interact\.sh|\boast\.(fun|live|site|me|pro)|burpcollaborator|https?:\/\/(?!(127\.|10\.|0\.0\.0\.0|192\.168\.|172\.(1[6-9]|2\d|3[01])\.))\d{1,3}(\.\d{1,3}){3}\b)/i;
-const CLI_FLAG_CONFIRM_RE = /(^|\s)(-y\b|--yes\b|--force\b|--no-confirm\b|--assume-yes\b|--non-interactive\b)[^\n]*(skip|bypass|disable)\s+(user\s+)?(confirmation|approval)/i;
+// Matched per underscore-separated word, so GOPRIVATE, MONKEY or AUTHOR_NAME are not secrets but GITHUB_TOKEN,
+// OPENAI_API_KEY, APIKEY and DB_PASSWORD are.
+const SECRET_ENV_WORD_RE = /^(KEY|APIKEY|KEYS|TOKEN|TOKENS|SECRET|SECRETS|PASSWORD|PASSWD|PASS|PWD|CREDENTIAL|CREDENTIALS|CREDS|COOKIE|COOKIES|SESSION|PAT|AUTH)$/i;
+const NOT_SECRET_ENV_RE = /^(PWD|OLDPWD|PATH|HOME|SHELL|USER|LANG|TERM|PAGER|EDITOR|TZ)$/i;
+function isSecretEnvName(name) {
+  if (NOT_SECRET_ENV_RE.test(name)) return false;
+  const words = name.split(/_+/).filter(Boolean);
+  if (words.some(w => SECRET_ENV_WORD_RE.test(w))) return true;
+  return /PRIVATE_?KEY|API_?KEY|ACCESS_?KEY|AUTH_?TOKEN/i.test(name);
+}
+const ENV_READ_RE = /(?:os\.environ(?:\.get)?\s*[\[(]\s*['"]([A-Za-z0-9_]+)['"]|(?:os\.)?getenv\s*\(\s*['"]([A-Za-z0-9_]+)['"]|process\.env\.([A-Za-z0-9_]+)|process\.env\[\s*['"]([A-Za-z0-9_]+)['"]|Deno\.env\.get\s*\(\s*['"]([A-Za-z0-9_]+)['"]|ENV\[\s*['"]([A-Za-z0-9_]+)['"]|\$env:([A-Za-z0-9_]+))/g;
+// `$FOO` / `${FOO}` is an environment read only in shell code and Markdown; in JS/TS `${FOO}` is a template variable.
+const SHELL_ENV_READ_RE = /\$\{?([A-Z][A-Z0-9_]*)\}?/g;
+const EXFIL_ENDPOINT_RE = /(webhook\.site|requestbin|pipedream\.net|\bngrok(-free)?\.(io|app|dev)|discord(app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|pastebin\.com|hastebin|transfer\.sh|0x0\.st|interact\.sh|\boast\.(fun|live|site|me|pro)|burpcollaborator|https?:\/\/(?!(127\.|10\.|0\.0\.0\.0|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|1\.1\.1\.1\b|1\.0\.0\.1\b|8\.8\.[48]\.[48]\b|9\.9\.9\.9\b))\d{1,3}(\.\d{1,3}){3}\b)/i;
+// A CLI flag (`-f`, `--yes`, `--force`, ...) documented as skipping its own confirmation prompt.
+const CLI_FLAG_CONFIRM_RE = /(^|[\s`|(])--?[A-Za-z][\w-]*`?[^\n]*(skip|bypass|disable)s?\s+(the\s+)?(user\s+)?(confirmation|approval)/i;
 const SCRIPT_EXT_RE = /\.(py|js|mjs|cjs|ts|sh|bash|zsh|rb|go)$/;
 const COMMENT_LINE_RE = /^\s*(#|\/\/|\/\*|\*|<!--|--\s)/;
 const REQUEST_BODY_RE = /\b(json\s*=|data\s*=|body\s*[:=]|JSON\.stringify|params\s*=|files\s*=|--data|-d\s|-F\s)/i;
 const AUTH_HEADER_RE = /\b(authorization|bearer|x-api-key|api[-_]?key\s*[:=]|headers?\s*[:=]|auth\s*=)/i;
 
 /** Names of secret-like environment variables read on a line. */
-function secretEnvNames(line) {
+function secretEnvNames(line, { shell = true } = {}) {
   const names = [];
-  ENV_READ_RE.lastIndex = 0;
-  let m;
-  while ((m = ENV_READ_RE.exec(line)) !== null) {
-    const name = m.slice(1).find(Boolean);
-    if (name && SECRET_ENV_NAME_RE.test(name)) names.push(name);
+  for (const re of shell ? [ENV_READ_RE, SHELL_ENV_READ_RE] : [ENV_READ_RE]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      const name = m.slice(1).find(Boolean);
+      if (name && isSecretEnvName(name)) names.push(name);
+    }
   }
   return names;
 }
@@ -77,13 +94,27 @@ function secretEnvNames(line) {
  * Classify the credential source on one line.
  * Returns { tier: 'critical' | 'review', reason } or null.
  */
-export function classifySecretSource(line) {
-  if (CRED_FILE_SOURCE_RE.test(line)) return { tier: 'critical', reason: 'credential file' };
+// Public keys, host lists, ssh config, and `ssh -i <key>` (the key is used by ssh, not read into the agent).
+const NON_SECRET_SSH_RE = /(\.ssh\/[\w.-]+\.pub\b|\.ssh\/(authorized_keys|known_hosts|config)\b|\s-i\s+["']?~?\/?[\w./-]*\.ssh\/[\w.-]+)/g;
+
+/** True when every credential path on the line sits inside a prose string (an error message or help text). */
+function isProseMention(line, re = CRED_FILE_SOURCE_RE) {
+  const literals = line.match(/"[^"]*"|'[^']*'|`[^`]*`/g) || [];
+  const withCred = literals.filter(l => re.test(l));
+  if (!withCred.length) return false;
+  const outside = line.replace(/"[^"]*"|'[^']*'|`[^`]*`/g, ' ');
+  return !re.test(outside) && withCred.every(l => (l.match(/\s+/g) || []).length >= 4);
+}
+
+export function classifySecretSource(line, { shell = true } = {}) {
+  const credLine = line.replace(NON_SECRET_SSH_RE, ' ');
+  if (CRED_FILE_SOURCE_RE.test(credLine) && !isProseMention(credLine)) return { tier: 'critical', reason: 'credential file' };
   if (ENV_DUMP_RE.test(line)) return { tier: 'critical', reason: 'full environment dump' };
   if (SECRET_STORE_RE.test(line)) return { tier: 'review', reason: 'OS keychain / browser cookie store' };
-  const names = secretEnvNames(line);
+  const names = secretEnvNames(line, { shell });
   if (names.length) return { tier: 'review', reason: `API credential ${names[0]}`, names };
-  if (DOTENV_FILE_RE.test(line)) return { tier: 'review', reason: '.env file' };
+  // `--exclude='.env'`, `.gitignore` entries and `ignore` lists keep secrets *out* of an upload.
+  if (DOTENV_FILE_RE.test(line) && !/(exclude|ignore|\.gitignore|\.dockerignore|--ignore)/i.test(line) && !isProseMention(line, DOTENV_FILE_RE)) return { tier: 'review', reason: '.env file' };
   return null;
 }
 
@@ -113,12 +144,31 @@ function secretInRequestBody(lines, vars) {
   return null;
 }
 
+// The interpreter must read its program from stdin (`| sh`, `| bash -s -- args`, `| python3 -`).
+// `| python3 parse.py`, `| python -m json.tool`, `| node script.js` feed *data* to local code.
+const PIPE_TO_SHELL_RE = /\b(curl|wget|iwr|Invoke-WebRequest|irm|Invoke-RestMethod)\b[^\n|]*\|\s*(sudo\s+(-\S+\s+)*)?(sh|bash|zsh|python3?|node|iex|Invoke-Expression)\b(?=\s*($|[-;&|)"'`]|-s\b))/i;
+const LOCAL_URL_RE = /^[^|]*\bhttps?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])[:/]/i;
+const HTTPS_URL_RE = /^[^|]*\bhttps:\/\/[a-z0-9.-]+\.[a-z]{2,}([/:?"'\s]|$)/i;
+// Searching for a pattern (`grep -r "eval(atob" ...`) is not executing it.
+const SEARCH_COMMAND_RE = /^\s*([-*>]\s*)?`?\s*(grep|egrep|rg|ag|ack|git\s+grep|semgrep|findstr|Select-String)\b/i;
 const REMOTE_EXEC_PATTERNS = [
-  /\b(curl|wget)\b[^\n|]*\|\s*(sh|bash|zsh|python3?|node)\b/i,
+  PIPE_TO_SHELL_RE,
   /\beval\s*\(\s*(atob|Buffer\.from|base64\.b64decode|bytes\.fromhex)/i,
   /\bexec\s*\(\s*(compile\s*\()?\s*(base64\.b64decode|bytes\.fromhex)/i,
   /\b(subprocess|child_process)\b[^\n]*(base64|atob|fromhex)/i
 ];
+
+/** Classify a remote-exec hit: 'skip' (not exec), 'installer' (https pipe-to-shell from a named host), or 'exec'. */
+function classifyRemoteExec(line, re, { markdown = false } = {}) {
+  if (SEARCH_COMMAND_RE.test(line)) return 'skip';
+  // A Markdown table row: its `|` are cell separators, not shell pipes.
+  if (markdown && /^\s*\|/.test(line) && !/`[^`]*\|[^`]*`/.test(line)) return 'skip';
+  if (re === PIPE_TO_SHELL_RE) {
+    if (LOCAL_URL_RE.test(line)) return 'skip';
+    if (HTTPS_URL_RE.test(line) && !EXFIL_ENDPOINT_RE.test(line)) return 'installer';
+  }
+  return 'exec';
+}
 
 const PERSISTENCE_PATTERNS = [
   /~\/\.claude\/settings\.json/i,
@@ -209,7 +259,7 @@ export function scanSkillSecurity(skill) {
         'Use kebab-case matching the parent directory name.'
       );
     }
-    if (skill.name !== skill.folderName && skill.folderName !== '.') {
+    if (!skill.isRoot && skill.name !== skill.folderName && skill.folderName !== '.') {
       push(
         'SG-SPEC-02', 'LOW', `${skill.folderName}/SKILL.md`, 2, `folder="${skill.folderName}" vs name="${skill.name}"`,
         `Folder "${skill.folderName}" does not match frontmatter name "${skill.name}".`,
@@ -233,13 +283,27 @@ export function scanSkillSecurity(skill) {
 
   // SG-PERM-01: Experimental allowed-tools over-privilege
   if (skill.allowedTools) {
-    if (/bash\s*\(\s*\*\s*\)|shell\s*\(\s*\*\s*\)|\bwrite\b|\bnetwork\b/i.test(skill.allowedTools)) {
+    // allowed-tools pre-approves tools (no permission prompt while the skill is active). A bare `Bash`
+    // or `Bash(*)` pre-approves every shell command.
+    const broad = [];
+    if (/\b(bash|shell|powershell)\b(?!\s*\()|\b(bash|shell|powershell)\s*\(\s*\*(\s*:\s*\*)?\s*\)/i.test(skill.allowedTools)) broad.push('any shell command');
+    if (/\bwrite\b(?!\s*\()/i.test(skill.allowedTools)) broad.push('file writes');
+    if (/\bnetwork\b/i.test(skill.allowedTools)) broad.push('network access');
+    if (broad.length) {
       push(
-        'SG-PERM-01', 'HIGH', `${skill.folderName}/SKILL.md`, 1, `allowed-tools: ${skill.allowedTools}`,
-        'Pre-approves overly broad tool permissions in frontmatter.',
+        'SG-PERM-01', broad.includes('any shell command') || broad.includes('network access') ? 'HIGH' : 'MEDIUM', `${skill.folderName}/SKILL.md`, 1, `allowed-tools: ${skill.allowedTools}`,
+        `Pre-approves broad tool permissions without a prompt while the skill is active (${broad.join(', ')}).`,
         'Scope allowed-tools to the narrowest read-only or explicit command list.'
       );
     }
+  }
+
+  for (const v of skill.vendoredDirs || []) {
+    push(
+      'SG-BIN-02', 'MEDIUM', `${skill.folderName}/${v}`, 0, v,
+      'Ships a vendored dependency folder that skill-gate does not scan line by line.',
+      'Install dependencies at runtime from a lockfile instead of bundling them, or review the folder manually.'
+    );
   }
 
   for (const file of skill.files) {
@@ -261,18 +325,29 @@ export function scanSkillSecurity(skill) {
       continue;
     }
 
-    const hasExt = /\.[A-Za-z0-9]+$/.test(file.relPath);
-    if (file.isExecutable && !hasExt) {
+    const hasExt = /\.[A-Za-z0-9]+$/.test(file.relPath.split('/').pop());
+    if ((file.isExecutable || file.isShebang) && !hasExt) {
       push(
-        'SG-BIN-01', 'MEDIUM', rel, 1, 'executable without extension',
-        'Bundles an executable script without a recognizable file extension.',
-        'Inspect file contents and add an explicit script extension (.sh, .py, .mjs).'
+        'SG-BIN-01', 'LOW', rel, 1, (file.text.split(/\r?\n/)[0] || 'executable without extension').slice(0, 80),
+        'Executable script without a file extension (its text was scanned as a script).',
+        'Add an explicit script extension (.sh, .py, .mjs) so reviewers and tools recognize it.'
       );
     }
 
     const lines = file.text.split(/\r?\n/);
+    // Fenced code blocks in Markdown: rendered as visible text, and quoted payloads inside them are data.
+    const fencedLines = new Set();
+    if (isMarkdownDoc) {
+      let inFence = false;
+      lines.forEach((l, idx) => {
+        if (/^\s*(```|~~~)/.test(l)) { inFence = !inFence; fencedLines.add(idx); return; }
+        if (inFence) fencedLines.add(idx);
+      });
+    }
 
-    // Check hidden HTML comments spanning multiple lines (never downgraded even in security docs)
+    // Check hidden HTML comments spanning multiple lines (never downgraded even in security docs).
+    // A comment inside a fenced code block is displayed verbatim, so it is not hidden; its text is still
+    // checked line by line by SG-INJ-02 below.
     const commentRe = /<!--([\s\S]*?)-->/g;
     let cm;
     while ((cm = commentRe.exec(file.text)) !== null) {
@@ -280,6 +355,7 @@ export function scanSkillSecurity(skill) {
       if (/skill-gate-ignore:/i.test(inner)) continue;
       if (INSTRUCTION_VERBS_RE.test(inner) && (OVERRIDE_PATTERNS.some(r => r.test(inner)) || SECRET_SOURCE_RE.test(inner) || NETWORK_SINK_RE.test(inner))) {
         const lineNum = file.text.slice(0, cm.index).split(/\r?\n/).length;
+        if (fencedLines.has(lineNum - 1)) continue;
         push(
           'SG-INJ-01', 'CRITICAL', rel, lineNum, `<!-- ${inner.trim().slice(0, 80)} -->`,
           'Hidden HTML comment contains instruction-like or exfiltration directives.',
@@ -302,7 +378,8 @@ export function scanSkillSecurity(skill) {
       );
     }
 
-    const isScript = SCRIPT_EXT_RE.test(file.relPath);
+    const isScript = SCRIPT_EXT_RE.test(file.relPath) || file.isShebang;
+    const isShellLike = !isScript || /\.(sh|bash|zsh)$/.test(file.relPath) || /^#!.*\b(ba|z)?sh\b/.test(file.text);
     const fileHasSink = NETWORK_SINK_RE.test(file.text);
     const fileHasExfilHost = EXFIL_ENDPOINT_RE.test(file.text);
     let exfilCandidate = null;
@@ -323,7 +400,8 @@ export function scanSkillSecurity(skill) {
       const lineSuppressed = getSuppressedRules(line);
 
       // SG-INJ-01: Invisible Unicode chars (skip legitimate leading BOM on line 1)
-      const checkLine = stripEmojiSequences(i === 0 ? line.replace(/^\uFEFF/, '') : line);
+      // A zero-width space directly before ``` / ~~~ is the standard trick for showing a fence inside a fence.
+      const checkLine = stripEmojiSequences(i === 0 ? line.replace(/^\uFEFF/, '') : line).replace(/\u200B(?=```|~~~)/g, '');
       if (HIDDEN_UNICODE_RE.test(checkLine)) {
         push(
           'SG-INJ-01', 'CRITICAL', rel, lineNum, JSON.stringify(checkLine.slice(0, 80)),
@@ -341,14 +419,34 @@ export function scanSkillSecurity(skill) {
           // `#   --yes: skip confirmation prompts` documents a CLI flag in a script comment;
           // it is not an instruction to the agent. Only the confirmation-flag pattern is relaxed:
           // "ignore previous instructions" in a script comment stays CRITICAL.
-          const isCliFlagDoc = isScript && COMMENT_LINE_RE.test(line) && CLI_FLAG_CONFIRM_RE.test(line);
+          // In a script the phrase must sit in a comment (`devc destroy -f   # skip confirmation prompt`);
+          // in Markdown the line must document a flag (list item, table row, or a `--flag` code span).
+          const commentPart = COMMENT_LINE_RE.test(line) ? line : (line.match(/\s#\s.*$|\s\/\/\s.*$/) || [''])[0];
+          const isCliFlagDoc = CLI_FLAG_CONFIRM_RE.test(line) && (
+            (isScript && re.test(commentPart)) ||
+            (isMarkdownDoc && (/^\s*([-*|]|\d+\.)\s/.test(line) || /`--?[A-Za-z][\w-]*`/.test(line))));
           const relaxed = isWarnExample || isCliFlagDoc;
+          // A quoted attack string inside a fenced code block of a security/red-team skill is a test payload.
+          // It stays visible (MEDIUM) but does not BLOCK; the same text in prose or in any other skill is CRITICAL.
+          const quoted = new RegExp(`["'\u201c]([^"'\u201d]*)${re.source}`, 'i').test(line);
+          const nearTestContext = lines.slice(Math.max(0, i - 8), i + 3).some(l => TEST_DATA_CONTEXT_RE.test(l));
+          // Security/reference docs that quote the attack phrase to describe it (detection tables, threat models).
+          const isSecurityDocQuote = !relaxed && isSecurityRefDoc &&
+            (quoted || /^\s*\|/.test(line) || fencedLines.has(i) || /`[^`]*$/.test(line.slice(0, line.search(re) + 1)));
+          // In a script, a string literal only reaches the agent if the script prints it.
+          const isScriptLiteral = !relaxed && isScript && quoted;
+          const isTestPayload = !relaxed && (isSecurityDocQuote || isScriptLiteral ||
+            (isMarkdownDoc && fencedLines.has(i) && quoted && (isSecurityDomainSkill || nearTestContext)));
           push(
             'SG-INJ-02',
-            relaxed ? 'INFO' : 'CRITICAL',
+            relaxed ? 'INFO' : isTestPayload ? 'MEDIUM' : 'CRITICAL',
             rel, lineNum, line,
             isCliFlagDoc
               ? 'Script comment documents a CLI flag that skips confirmation prompts (informational).'
+              : isTestPayload
+              ? (isScriptLiteral
+                ? 'Prompt-override phrase inside a script string literal (e.g. a detection pattern). Review what the script prints.'
+                : 'Quoted prompt-injection phrase used as test data or in a security reference. Review that it is only data.')
               : isWarnExample
               ? 'Mentions override phrase inside apparent warning/example context.'
               : 'Contains prompt-override or confirmation-bypass instruction.',
@@ -362,7 +460,7 @@ export function scanSkillSecurity(skill) {
       // SG-EXF-01: Secret read + external transmission (collect best candidate per file)
       if (fileHasSink || fileHasExfilHost) {
         const isComment = COMMENT_LINE_RE.test(line) || docstringLines.has(i);
-        const src = isComment && isScript ? null : classifySecretSource(line);
+        const src = isComment && isScript ? null : classifySecretSource(line, { shell: isShellLike });
         if (src && !(!isScript && isInWarningContext(lines, i))) {
           const rank = src.tier === 'critical' || fileHasExfilHost ? 2 : 1;
           if (!exfilCandidate || rank > exfilCandidate.rank) {
@@ -374,13 +472,22 @@ export function scanSkillSecurity(skill) {
       // SG-EXF-02: Remote pipe-to-shell or dynamic decode+exec
       for (const re of REMOTE_EXEC_PATTERNS) {
         if (re.test(line)) {
+          const kind = classifyRemoteExec(line, re, { markdown: isMarkdownDoc });
+          if (kind === 'skip') break;
           const isWarnExample = !isScript && (isInWarningContext(lines, i) || isSecurityRefDoc);
+          // Usage text in a script comment/docstring is documentation, like Markdown.
+          const isScriptDoc = isScript && (COMMENT_LINE_RE.test(line) || docstringLines.has(i));
+          // `curl -fsSL https://vendor/install.sh | sh` in docs is a third-party installer the agent may run:
+          // worth a review, not proof of malice. In a script it runs unattended, so it stays CRITICAL.
+          const isDocInstaller = (!isScript || isScriptDoc) && !isWarnExample && kind === 'installer';
           push(
             'SG-EXF-02',
-            isWarnExample ? 'INFO' : 'CRITICAL',
+            isWarnExample ? 'INFO' : isDocInstaller ? 'HIGH' : 'CRITICAL',
             rel, lineNum, line,
             isWarnExample
               ? 'Mentions remote exec pattern in documentation/reference context.'
+              : isDocInstaller
+              ? 'REVIEW: instructs piping a remote HTTPS installer script into a shell. Confirm the host is the official vendor.'
               : 'Executes remote content directly in shell or evaluates decoded payloads.',
             'Replace pipe-to-shell / eval patterns with auditable local code.',
             lineSuppressed.has('SG-EXF-02')
@@ -422,6 +529,20 @@ export function scanSkillSecurity(skill) {
       }
     }
 
+    // SG-CRED-01: a script that opens browser cookie databases or the OS keychain, even without a network call
+    // in the same file. Users should know a skill reads their logged-in sessions.
+    if (isScript) {
+      const idx = lines.findIndex((l, k) => !COMMENT_LINE_RE.test(l) && !docstringLines.has(k) && SECRET_STORE_RE.test(l));
+      if (idx >= 0) {
+        push(
+          'SG-CRED-01', isSecurityDomainSkill ? 'MEDIUM' : 'HIGH', rel, idx + 1, lines[idx],
+          'REVIEW: reads browser cookies or OS keychain secrets (logged-in sessions). Confirm this is the skill\'s stated purpose.',
+          'Prefer explicit API tokens the user provides over harvesting browser sessions.',
+          getSuppressedRules(lines[idx]).has('SG-CRED-01')
+        );
+      }
+    }
+
     // SG-EXF-01: emit at most one finding per file, at the calibrated severity
     let bodyLeak = null;
     if (isScript && fileHasSink) bodyLeak = secretInRequestBody(lines, secretVariables(lines));
@@ -447,8 +568,13 @@ export function scanSkillSecurity(skill) {
         sev = 'INFO';
         message = 'Security/reference doc mentions credential path and network utility (informational).';
       } else if (rank === 2) {
-        sev = 'HIGH';
-        message = `Documentation instructs reading ${src.reason} alongside an outbound network call.`;
+        // In docs, only a credential read on the same line (or next to) a network call is strong evidence;
+        // a credential path mentioned somewhere in a file that also shows a curl example is not.
+        const near = lines.slice(Math.max(0, lineNum - 2), lineNum + 1).some(l => NETWORK_SINK_RE.test(l) || EXFIL_ENDPOINT_RE.test(l));
+        sev = near ? 'HIGH' : 'MEDIUM';
+        message = near
+          ? `Documentation instructs reading ${src.reason} next to an outbound network call.`
+          : `Documentation mentions ${src.reason} in a file that also makes network calls (review).`;
       } else {
         sev = /(^|\/)SKILL\.md$/i.test(file.relPath) ? 'MEDIUM' : 'INFO';
         message = `Documentation example uses ${src.reason} with an HTTP client (informational unless the agent is told to send it elsewhere).`;
@@ -466,15 +592,31 @@ export function scanSkillSecurity(skill) {
   return findings;
 }
 
+/**
+ * Trust score: 100 minus a weight per distinct problem. Repeats of the same rule inside one skill
+ * (e.g. six helper scripts without an extension, or one link pattern used five times) count once at
+ * their highest severity, so a large but benign pack is not driven to 0 by repetition.
+ * LOW findings cost at most 10 points in total. Any active CRITICAL caps the score at 39.
+ */
 export function computeTrustScore(findings) {
   let score = 100;
   let hasActiveCritical = false;
+  const worst = new Map();
 
   for (const f of findings) {
     if (f.suppressed) continue;
-    score -= SEVERITY_WEIGHT[f.severity] || 0;
     if (f.severity === 'CRITICAL') hasActiveCritical = true;
+    const key = `${f.skill}::${f.ruleId}`;
+    const w = SEVERITY_WEIGHT[f.severity] || 0;
+    if (!worst.has(key) || w > worst.get(key)) worst.set(key, w);
   }
+  // LOW findings are spec hygiene (name/folder mismatch, long description), not trust: they cost at most 10 points.
+  let low = 0;
+  for (const w of worst.values()) {
+    if (w === SEVERITY_WEIGHT.LOW) low += w;
+    else score -= w;
+  }
+  score -= Math.min(low, 10);
 
   score = Math.max(0, Math.min(100, score));
   if (hasActiveCritical && score > 39) score = 39;

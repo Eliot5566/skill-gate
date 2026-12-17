@@ -19,7 +19,7 @@ function printHelp() {
   writeAndExit(`skill-gate v${VERSION} — Daily-Driver Gatekeeper for Agent Skills
 
 Usage:
-  npx @eliot5566/skill-gate <local-path | owner/repo> [options]
+  npx @eliot5566/skill-gate <local-path | owner/repo | github URL> [options]
   npx @eliot5566/skill-gate add <local-path | owner/repo> [--skill <name>] [-g] [--dry-run] [--yes] [--force]
   npx @eliot5566/skill-gate diff <before-path> <after-path> [options]
   npx @eliot5566/skill-gate --local-only [options]
@@ -47,7 +47,8 @@ Options:
 Exit codes:
   0  PASS   Clean scan / no regression
   1  WARN   Review recommended
-  2  BLOCK  Critical security issue detected (or WARN with --strict)`, 0);
+  2  BLOCK  Critical security issue detected (or WARN with --strict)
+  3  ERROR  Nothing scanned: bad path/URL, clone failure, or no SKILL.md found`, 0);
 }
 
 function parseArgs(argv) {
@@ -103,16 +104,42 @@ function parseArgs(argv) {
   return opts;
 }
 
-function isRemoteGitHubSlug(target) {
-  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(target) && !fs.existsSync(target);
+const EXIT_ERROR = 3;
+
+function fail(message) {
+  // Thrown (not process.exit) so the `finally` block still removes a temporary clone.
+  throw new Error(message);
 }
 
-function cloneShallow(repoSlug) {
+/**
+ * Parse a remote GitHub target: `owner/repo`, `owner/repo/sub/path`, or a github.com URL
+ * (`https://github.com/owner/repo[.git][/tree/<ref>/<sub/path>]`). Returns null for local paths.
+ */
+function parseRemoteTarget(target) {
+  if (!target || fs.existsSync(target)) return null;
+  const url = target.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/]+)(?:\/(.+?))?)?\/?$/);
+  if (url) return { slug: `${url[1]}/${url[2]}`, ref: url[3] || null, subPath: url[4] || null };
+  if (/^[a-z]+:\/\//i.test(target)) return { unsupported: true };
+  const slug = target.match(/^([A-Za-z0-9_-][A-Za-z0-9_.-]*)\/([A-Za-z0-9_-][A-Za-z0-9_.-]*?)(?:\.git)?(?:\/(.+))?$/);
+  if (slug && !target.startsWith('.') && !/^[A-Za-z]:/.test(target)) {
+    return { slug: `${slug[1]}/${slug[2]}`, ref: null, subPath: slug[3] || null };
+  }
+  return null;
+}
+
+function cloneShallow({ slug, ref }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-gate-'));
-  const url = `https://github.com/${repoSlug}.git`;
-  execFileSync('git', ['clone', '--depth', '1', '--quiet', url, tmpDir], {
-    stdio: 'pipe'
-  });
+  const url = `https://github.com/${slug}.git`;
+  const args = ['clone', '--depth', '1', '--quiet'];
+  if (ref) args.push('--branch', ref);
+  args.push(url, tmpDir);
+  try {
+    execFileSync('git', args, { stdio: 'pipe' });
+  } catch (err) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    const detail = (err.stderr ? err.stderr.toString() : err.message).trim().split('\n').pop();
+    throw new Error(`could not clone ${url}${ref ? ` (ref ${ref})` : ''}: ${detail}`);
+  }
   return tmpDir;
 }
 
@@ -125,9 +152,12 @@ async function main() {
   if (opts.command === 'diff') {
     if (opts.positionals.length < 2) {
       process.stderr.write('Usage: skill-gate diff <before-path> <after-path> [options]\n');
-      process.exit(1);
+      process.exit(EXIT_ERROR);
     }
     const [beforePath, afterPath] = opts.positionals;
+    for (const p of [beforePath, afterPath]) {
+      if (!fs.existsSync(p)) fail(`path not found: ${p} (diff compares two local folders)`);
+    }
     const diff = await diffSkillTargets({
       beforePath,
       afterPath,
@@ -141,21 +171,28 @@ async function main() {
 
   const target = opts.positionals[0] || null;
   if (!target && !opts.localOnly) {
-    printHelp();
-    process.exit(1);
+    process.stderr.write('Usage: skill-gate <local-path | owner/repo | github URL> [options]   (see --help)\n');
+    process.exit(EXIT_ERROR);
   }
 
   let scanTarget = target;
   let cleanupDir = null;
 
   try {
-    if (!opts.localOnly && scanTarget && isRemoteGitHubSlug(scanTarget)) {
-      if (opts.offline) {
-        process.stderr.write(`Error: "${scanTarget}" does not exist locally and --offline is set.\n`);
-        process.exit(1);
+    if (!opts.localOnly && scanTarget) {
+      const remote = parseRemoteTarget(scanTarget);
+      if (remote?.unsupported) {
+        fail(`unsupported URL "${scanTarget}". Use owner/repo, a github.com URL, or a local path.`);
+      } else if (remote) {
+        if (opts.offline) {
+          fail(`"${scanTarget}" does not exist locally and --offline is set.`);
+        }
+        cleanupDir = cloneShallow(remote);
+        scanTarget = remote.subPath ? path.join(cleanupDir, remote.subPath) : cleanupDir;
+        if (!fs.existsSync(scanTarget)) fail(`path "${remote.subPath}" not found in ${remote.slug}.`);
+      } else if (!fs.existsSync(scanTarget)) {
+        fail(`path not found: ${scanTarget}`);
       }
-      cleanupDir = cloneShallow(scanTarget);
-      scanTarget = cleanupDir;
     }
 
     const report = await scanSkills({
@@ -165,8 +202,13 @@ async function main() {
       customFleetDir: opts.fleet,
       strict: opts.strict,
       exact: opts.exact,
-      dedupByName: opts.dedupByName
+      dedupByName: opts.dedupByName,
+      selectedSkills: opts.command === 'add' ? opts.selectedSkills.filter(Boolean) : []
     });
+
+    if (!opts.localOnly && report.target.skillsCount === 0) {
+      fail(`no SKILL.md found under ${target}. Nothing was scanned, so no verdict was given.`);
+    }
 
     if (cleanupDir && target) {
       report.target.source = target;
@@ -213,7 +255,7 @@ async function main() {
     writeAndExit(output, report.exitCode);
   } catch (err) {
     process.stderr.write(`skill-gate error: ${err.message}\n`);
-    process.exit(1);
+    process.exitCode = EXIT_ERROR;
   } finally {
     if (cleanupDir) {
       try {
@@ -225,4 +267,7 @@ async function main() {
   }
 }
 
-main();
+main().catch(err => {
+  process.stderr.write(`skill-gate error: ${err.message}\n`);
+  process.exitCode = EXIT_ERROR;
+});

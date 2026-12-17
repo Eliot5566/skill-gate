@@ -36,7 +36,20 @@ export function evaluateAddGate(report, { force = false, yes = false } = {}) {
   };
 }
 
-export function executeSkillsAdd(npxArgs) {
-  const res = spawnSync('npx', npxArgs, { stdio: 'inherit' });
+export function executeSkillsAdd(npxArgs, { platform = process.platform, spawn = spawnSync } = {}) {
+  if (platform === 'win32') {
+    // npx is npx.cmd on Windows: it cannot be spawned without a shell (ENOENT / EINVAL since Node 18.20.2).
+    // Arguments come from the user's own command line; refuse cmd.exe metacharacters rather than quote them.
+    const bad = npxArgs.find(a => /[&|<>^%!"`\r\n]/.test(a));
+    if (bad) {
+      process.stderr.write(`skill-gate error: refusing to pass "${bad}" through cmd.exe; run npx skills add manually.\n`);
+      return 3;
+    }
+    const res = spawn('npx.cmd', npxArgs.map(a => (/\s/.test(a) ? `"${a}"` : a)), { stdio: 'inherit', shell: true });
+    if (res.error) process.stderr.write(`skill-gate error: could not run npx: ${res.error.message}\n`);
+    return res.status ?? 1;
+  }
+  const res = spawn('npx', npxArgs, { stdio: 'inherit' });
+  if (res.error) process.stderr.write(`skill-gate error: could not run npx: ${res.error.message}\n`);
   return res.status ?? 1;
 }
