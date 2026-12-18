@@ -3,7 +3,7 @@ import { scanSkillSecurity, computeTrustScore } from './security.mjs';
 import { aggregateTokenBudget, createTokenCounter } from './tokens.mjs';
 import { detectCollisions } from './collisions.mjs';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 
 /**
  * Run a full skill-gate audit against a local path or the installed local fleet.

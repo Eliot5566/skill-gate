@@ -1,6 +1,6 @@
 {
   "name": "@eliot5566/skill-gate",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "VirusTotal + Lighthouse for Agent Skills — daily-driver gatekeeper for installing, diffing, and auditing SKILL.md repos before they touch your agent.",
   "type": "module",
   "license": "MIT",
@@ -46,6 +46,7 @@
     "bin",
     "src",
     "README.md",
+    "README.zh-TW.md",
     "LICENSE"
   ]
 }
