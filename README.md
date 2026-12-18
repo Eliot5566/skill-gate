@@ -1,12 +1,25 @@
 # skill-gate
 
-**VirusTotal + Lighthouse for Agent Skills — now your daily-driver install gatekeeper.**
+[English](README.md) · [繁體中文](https://github.com/Eliot5566/skill-gate/blob/main/README.zh-TW.md)
 
-Stop running `npx skills add` blind. Replace it with:
+**The install gatekeeper for Agent Skills: security + token budget + trigger collisions, checked before a skill touches your agent.**
+
+Stop running `npx skills add` blind. Put the gate in the install command itself:
 
 ```bash
 npx @eliot5566/skill-gate add owner/repo -g
 ```
+
+It scans first, stops on `CRITICAL`, and only then hands a clean install to `npx skills add`.
+
+What it adds on top of a security scan:
+
+- **The gate is the install command.** No scanner skill to install first and no asking your agent to audit itself: `skill-gate add` replaces `npx skills add`.
+- **Token budget.** Every report shows what a skill costs on every turn (L1), when it activates (L2) and when it loads extra files (L3). The estimator is checked against `tiktoken` (per-file median error about 1-5%).
+- **Trigger collisions.** New skills are compared with the skills you already have installed, so you see which ones would compete for the same prompts.
+- **A public benchmark.** 10 popular skill repos scanned and scored in the open on the [leaderboard](https://eliot5566.github.io/skill-gate/).
+
+The security scan is calibrated so a warning is worth reading: **`HIGH` means "review this file:line", not "malware".** Only `CRITICAL`, a match for a known attack pattern, blocks an install.
 
 ## Try it in 10 seconds
 
