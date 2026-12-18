@@ -21,6 +21,19 @@ function padRight(str, len) {
   return s.length >= len ? s : s + ' '.repeat(len - s.length);
 }
 
+/** One plain-language line under the verdict: what the result means and what to do next. */
+export function verdictHint(report) {
+  if (report.verdict === 'BLOCK') {
+    return '→ Do not install. A CRITICAL finding below matches a known attack pattern (see file:line).';
+  }
+  if (report.verdict === 'WARN') {
+    return '→ Review before installing. HIGH means "read this file", not "malware"; collisions mean skills may fight over the same requests.';
+  }
+  return report.target.skillsCount > 0
+    ? '→ No security issues found. Safe to install from a security point of view.'
+    : '→ Nothing to report.';
+}
+
 /**
  * Render human-readable terminal report.
  */
@@ -49,6 +62,7 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     `(Score: ${c('bold', `${report.score}/100`, useColor)}  •  ` +
     `${counts.CRITICAL} critical, ${counts.HIGH} high, ${counts.MEDIUM} medium, ${counts.LOW} low)`
   );
+  lines.push(`  ${c('dim', verdictHint(report), useColor)}`);
   lines.push('');
 
   // [1] SECURITY

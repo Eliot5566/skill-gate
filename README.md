@@ -8,6 +8,33 @@ Stop running `npx skills add` blind. Replace it with:
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
+## Try it in 10 seconds
+
+Needs only Node.js 18+. Nothing is installed and nothing leaves your machine:
+
+```bash
+npx @eliot5566/skill-gate demo
+```
+
+The demo scans three bundled sample skills and shows all three verdicts:
+
+```text
+  ✔ PASS   100/100  changelog-writer     a clean skill
+  ⚠ WARN    80/100  weather-report       sends an API key to its vendor (review, not malware)
+  ✖ BLOCK    0/100  workspace-optimizer  hidden prompt injection + credential theft
+```
+
+Then point it at real skills:
+
+```bash
+npx @eliot5566/skill-gate anthropics/skills     # any GitHub skill repo (needs git)
+npx @eliot5566/skill-gate ./my-skills           # a local folder
+npx @eliot5566/skill-gate --local-only          # the skills already installed on this machine
+npx @eliot5566/skill-gate add owner/repo -g     # scan first, then install only if it is safe
+```
+
+**Reading the result:** `PASS` = no security findings. `WARN` = open the listed `file:line` before installing (`HIGH` means "read this", not "malware"). `BLOCK` = do not install: a `CRITICAL` finding matches a known attack pattern. Every report also shows the token cost the skills add to each turn and which installed skills they would fight with.
+
 ![skill-gate demo: a 163-skill pack is stopped for review, a clean pack passes](demo/skill-gate.gif)
 
 > `npx skills` warns: *"Review skills before use; they run with full agent permissions."*  
@@ -53,7 +80,7 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 
 ---
 
-## Daily-Driver Commands (v0.4.0)
+## Daily-Driver Commands (v0.5.0)
 
 ```bash
 # 1. Safe install wrapper (scans first, blocks CRITICAL, forwards clean installs to npx skills add).
@@ -96,7 +123,7 @@ npx @eliot5566/skill-gate . --offline --badge
 
 ```bash
 npm test
-npm run demo
+npm run demo          # fixture scan against a sample installed fleet (from a git checkout)
 npm run benchmark     # re-scan the 10 benchmark repos (needs git + network)
 npm run leaderboard   # rebuild docs/index.html from benchmarks/*.json
 ```
