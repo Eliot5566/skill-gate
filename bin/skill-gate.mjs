@@ -7,6 +7,7 @@ import { scanSkills, VERSION } from '../src/index.mjs';
 import { formatTerminalReport, formatSarif, formatBadge } from '../src/reporter.mjs';
 import { diffSkillTargets, formatDiffReport } from '../src/diff.mjs';
 import { buildSkillsAddArgs, evaluateAddGate, executeSkillsAdd } from '../src/add.mjs';
+import { runDemo, formatDemo } from '../src/demo.mjs';
 
 function writeAndExit(text, code) {
   const payload = text.endsWith('\n') ? text : `${text}\n`;
@@ -18,11 +19,20 @@ function writeAndExit(text, code) {
 function printHelp() {
   writeAndExit(`skill-gate v${VERSION} — Daily-Driver Gatekeeper for Agent Skills
 
+Try it first (10 seconds, no network, nothing installed):
+  npx @eliot5566/skill-gate demo
+
 Usage:
   npx @eliot5566/skill-gate <local-path | owner/repo | github URL> [options]
   npx @eliot5566/skill-gate add <local-path | owner/repo> [--skill <name>] [-g] [--dry-run] [--yes] [--force]
   npx @eliot5566/skill-gate diff <before-path> <after-path> [options]
   npx @eliot5566/skill-gate --local-only [options]
+  npx @eliot5566/skill-gate demo
+
+Examples:
+  npx @eliot5566/skill-gate anthropics/skills        Scan a GitHub repo (needs git)
+  npx @eliot5566/skill-gate ./my-skills              Scan a local folder
+  npx @eliot5566/skill-gate add owner/repo -g        Scan, then install only if safe
 
 Options:
   --local-only          Audit installed skills: ~/.claude/skills, ~/.agents/skills, ~/.codex/skills,
@@ -76,7 +86,7 @@ function parseArgs(argv) {
   };
 
   let idx = 0;
-  if (argv[0] === 'add' || argv[0] === 'diff') {
+  if (argv[0] === 'add' || argv[0] === 'diff' || argv[0] === 'demo') {
     opts.command = argv[0];
     idx = 1;
   }
@@ -97,13 +107,61 @@ function parseArgs(argv) {
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '-y' || a === '--yes') opts.yes = true;
     else if (a === '--force') opts.force = true;
-    else if (a === '--fleet') opts.fleet = argv[++i];
-    else if (a === '--scope') opts.scope = argv[++i] || 'all';
-    else if (a === '--skill') opts.selectedSkills.push(argv[++i]);
-    else if (!a.startsWith('-')) opts.positionals.push(a);
+    else if (a === '--fleet' || a === '--scope' || a === '--skill') {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith('-')) {
+        throw new UsageError(`${a} needs a value, e.g. ${a} ${a === '--scope' ? 'global' : a === '--skill' ? 'my-skill' : './skills'}`);
+      }
+      if (a === '--fleet') opts.fleet = value;
+      else if (a === '--scope') {
+        if (!['all', 'global', 'project'].includes(value)) throw new UsageError(`--scope must be all, global or project (got "${value}")`);
+        opts.scope = value;
+      } else opts.selectedSkills.push(value);
+    } else if (a.startsWith('-') && a !== '-') {
+      const guess = suggestOption(a);
+      throw new UsageError(`unknown option ${a}${guess ? ` (did you mean ${guess}?)` : ''}. Run with --help to see all options.`);
+    } else opts.positionals.push(a);
   }
   return opts;
 }
+
+class UsageError extends Error {}
+
+const KNOWN_OPTIONS = [
+  '--help', '--version', '--local-only', '--dedup-by-name', '--offline', '--exact', '--json', '--sarif',
+  '--badge', '--strict', '--global', '--dry-run', '--yes', '--force', '--fleet', '--scope', '--skill'
+];
+
+function editDistance(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+function suggestOption(flag) {
+  const normalized = flag.startsWith('--') ? flag : `-${flag}`;
+  let best = null;
+  let bestDist = Infinity;
+  for (const opt of KNOWN_OPTIONS) {
+    const d = editDistance(normalized, opt);
+    if (d < bestDist) { best = opt; bestDist = d; }
+  }
+  return bestDist <= 3 ? best : null;
+}
+
+const QUICK_START = `skill-gate v${VERSION}: scan Agent Skills (SKILL.md) for security risks, token cost and trigger collisions.
+
+Not sure where to start? Try:
+  npx @eliot5566/skill-gate demo                 See it catch a malicious skill (offline, 10 seconds)
+  npx @eliot5566/skill-gate anthropics/skills    Scan a GitHub skill repo
+  npx @eliot5566/skill-gate ./my-skills          Scan a local folder
+  npx @eliot5566/skill-gate --local-only         Audit the skills already installed here
+  npx @eliot5566/skill-gate --help               All commands and options`;
 
 const EXIT_ERROR = 3;
 
@@ -135,19 +193,59 @@ function cloneShallow({ slug, ref }) {
   if (ref) args.push('--branch', ref);
   args.push(url, tmpDir);
   try {
-    execFileSync('git', args, { stdio: 'pipe' });
+    // Never wait on a username/password prompt: a typo in owner/repo should fail fast, not hang.
+    execFileSync('git', args, {
+      stdio: 'pipe',
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }
+    });
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    const detail = (err.stderr ? err.stderr.toString() : err.message).trim().split('\n').pop();
-    throw new Error(`could not clone ${url}${ref ? ` (ref ${ref})` : ''}: ${detail}`);
+    throw new Error(explainCloneError(err, { slug, ref, url }));
   }
   return tmpDir;
 }
 
+function explainCloneError(err, { slug, ref, url }) {
+  if (err.code === 'ENOENT') {
+    return `git is not installed (or not on PATH), so ${slug} cannot be downloaded. ` +
+      'Install git from https://git-scm.com, or download the repo yourself and pass the local folder.';
+  }
+  const stderr = (err.stderr ? err.stderr.toString() : err.message).trim();
+  if (/could not read Username|Repository not found|terminal prompts disabled|Authentication failed/i.test(stderr)) {
+    return `GitHub repo "${slug}" was not found (check the spelling, or it may be private). ` +
+      'For a private repo, clone it yourself and pass the local folder.';
+  }
+  if (ref && /Remote branch .* not found|couldn't find remote ref/i.test(stderr)) {
+    return `branch or tag "${ref}" was not found in ${slug}.`;
+  }
+  if (/Could not resolve host|unable to access|timed out|Connection refused/i.test(stderr)) {
+    return `could not reach github.com to download ${slug} (offline or behind a proxy?). ` +
+      'Clone it yourself and pass the local folder.';
+  }
+  return `could not clone ${url}${ref ? ` (ref ${ref})` : ''}: ${stderr.split('\n').pop()}`;
+}
+
 async function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    if (!(err instanceof UsageError)) throw err;
+    process.stderr.write(`skill-gate: ${err.message}\n`);
+    process.exitCode = EXIT_ERROR;
+    return;
+  }
   if (opts.version) return writeAndExit(VERSION, 0);
   if (opts.help) return printHelp();
+
+  // Subcommand: demo (bundled samples, offline, always exits 0 when the scanner works)
+  if (opts.command === 'demo') {
+    const results = await runDemo({ exact: opts.exact });
+    if (opts.json) {
+      return writeAndExit(JSON.stringify(results.map(r => ({ sample: r.sample.folder, report: r.report })), null, 2), 0);
+    }
+    return writeAndExit(formatDemo(results, { formatTerminalReport }), 0);
+  }
 
   // Subcommand: diff <before> <after>
   if (opts.command === 'diff') {
@@ -172,8 +270,9 @@ async function main() {
 
   const target = opts.positionals[0] || null;
   if (!target && !opts.localOnly) {
-    process.stderr.write('Usage: skill-gate <local-path | owner/repo | github URL> [options]   (see --help)\n');
-    process.exit(EXIT_ERROR);
+    // No target: show a short getting-started screen. Exit 3 keeps `skill-gate $EMPTY_VAR` from passing in CI.
+    process.stdout.write(`${QUICK_START}\n`, () => process.exit(EXIT_ERROR));
+    return;
   }
 
   let scanTarget = target;
@@ -245,6 +344,19 @@ async function main() {
         return;
       }
       return writeAndExit(text, gate.exitCode);
+    }
+
+    if (opts.localOnly && report.target.skillsCount === 0 && !opts.json && !opts.sarif && !opts.badge) {
+      return writeAndExit([
+        `skill-gate v${VERSION}: no installed skills found, so there is nothing to audit yet.`,
+        '',
+        'Looked in: ~/.claude/skills, ~/.agents/skills, ~/.codex/skills, and .claude/skills / .agents/skills',
+        'from this folder up to the repo root' + (opts.scope !== 'all' ? ` (scope: ${opts.scope}).` : '.'),
+        '',
+        'Try instead:',
+        '  npx @eliot5566/skill-gate demo                 See what a scan looks like',
+        '  npx @eliot5566/skill-gate anthropics/skills    Scan a GitHub skill repo before installing it'
+      ].join('\n'), 0);
     }
 
     // Default command: scan

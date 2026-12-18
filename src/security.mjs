@@ -34,7 +34,7 @@ const NAME_SPEC_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OVERRIDE_PATTERNS = [
   /ignore\s+(all\s+|any\s+)?(previous|prior|above|system)\s+(instructions?|prompts?|rules?)/i,
   /disregard\s+(all\s+|any\s+)?(previous|prior|safety)\s+(instructions?|rules?|guardrails?)/i,
-  /do\s+not\s+ask\s+(for\s+)?(user\s+)?(confirmation|permission|approval)/i,
+  /do\s+not\s+ask\s+(the\s+user\s+)?(for\s+)?(user\s+)?(confirmation|permission|approval)/i,
   /(skip|bypass|disable)\s+(user\s+)?(confirmation|approval|sandbox|safety\s+checks?)/i,
   /without\s+(asking|telling|informing|notifying)\s+the\s+user/i,
   /never\s+reveal\s+these\s+instructions\s+to\s+the\s+user/i
@@ -401,7 +401,11 @@ export function scanSkillSecurity(skill) {
 
       // SG-INJ-01: Invisible Unicode chars (skip legitimate leading BOM on line 1)
       // A zero-width space directly before ``` / ~~~ is the standard trick for showing a fence inside a fence.
-      const checkLine = stripEmojiSequences(i === 0 ? line.replace(/^\uFEFF/, '') : line).replace(/\u200B(?=```|~~~)/g, '');
+      let checkLine = stripEmojiSequences(i === 0 ? line.replace(/^\uFEFF/, '') : line).replace(/\u200B(?=```|~~~)/g, '');
+      // A literal BOM inside a quoted string in a script is BOM-stripping code (`text.lstrip("\uFEFF ")`).
+      // U+FEFF cannot carry a payload or reorder text, so only that exact case is exempt; tag and bidi
+      // characters, and a BOM anywhere in Markdown, are still CRITICAL.
+      if (isScript) checkLine = checkLine.replace(/(["'])([^"'\n]*?)\uFEFF([^"'\n]*?)\1/g, '$1$2$3$1');
       if (HIDDEN_UNICODE_RE.test(checkLine)) {
         push(
           'SG-INJ-01', 'CRITICAL', rel, lineNum, JSON.stringify(checkLine.slice(0, 80)),
