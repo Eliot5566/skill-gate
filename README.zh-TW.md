@@ -97,7 +97,7 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 
 ---
 
-## 日常指令（v0.5.2）
+## 日常指令（v0.5.3）
 
 ```bash
 # 1. 安全安裝包裝（先掃描、擋下 CRITICAL，乾淨的才轉給 npx skills add）。
