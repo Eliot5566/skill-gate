@@ -106,6 +106,11 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
       `  ${padRight('L3 Largest ref', 20)} ${padRight(fmtNum(t.maxReferenceDetail.tokens), 13)} ${padRight('—', 13)} ${padRight(t.maxReferenceDetail.file, 26)} ${l3Badge}`
     );
   }
+  lines.push(`  ${c('dim', `L1 counts ${t.l1Fields || 'name + description + when_to_use'} (Claude Code's skill listing).`, useColor)}`);
+  if (t.codexShortDescription) {
+    const cs = t.codexShortDescription;
+    lines.push(`  ${c('dim', `${cs.skills} skill(s) set metadata.short-description, which some Codex catalogs show instead of the full description: ${fmtNum(cs.shortL1)} tokens/turn vs ${fmtNum(cs.fullL1)} with full descriptions.`, useColor)}`);
+  }
   if (t.otherAgentsL1 > 0) {
     lines.push(`  ${c('dim', `L1 counts skills Claude Code loads. Another ${fmtNum(t.otherAgentsL1)} tokens/turn are in skills only other agents load (.agents/skills without a .claude copy, ~/.codex/skills).`, useColor)}`);
   }

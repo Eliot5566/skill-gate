@@ -83,7 +83,7 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 - **`HIGH` 代表要審查，不代表惡意。** `SG-EXF-01` HIGH：腳本讀取具名的 API 憑證（例如 `FOO_API_KEY`）並發出 HTTP 請求，這是一般 API client 的正常認證方式。`SG-EXF-02` HIGH：文件叫 agent 把官方 HTTPS 安裝腳本 pipe 進 shell（`curl -fsSL https://ollama.com/install.sh | sh`）。`SG-CRED-01` HIGH：腳本會開啟瀏覽器 cookie 資料庫或系統鑰匙圈。
 - **`CRITICAL`（BLOCK）** 只用在：憑證檔（`~/.ssh/id_rsa`、`~/.aws`、`/etc/passwd`）、整包環境變數外流、把 secret 放進請求內容、已知的外洩端點（webhook.site、paste 網站、tunnel、裸 IP）、腳本內或走明文 HTTP 的 pipe-to-shell、隱藏 HTML 註解／不可見 Unicode、覆寫 prompt 的文字，以及 base64 payload。
 - **分數** = 100 減去每個不同問題的權重（CRITICAL 40、HIGH 20、MEDIUM 8、LOW 2）。同一個 skill 內重複的同一條規則只算一次，LOW 合計最多扣 10，只要有 CRITICAL 分數就封頂 39。分數以 repo 為單位，所以大型套件（163 個 skill）累積的不同問題會比單一 skill 的 repo 多。
-- **L1** 依照 Claude Code 的做法：`name` + `description` + `when_to_use`（skill 清單中截斷在 1,536 字元）。設定 `disable-model-invocation: true` 的 skill 不會出現在清單中，成本為 0（mattpocock 的 39 個 skill 中有 24 個）。
+- **L1** 依照 Claude Code 的做法：`name` + `description` + `when_to_use`（skill 清單中截斷在 1,536 字元）。設定 `disable-model-invocation: true` 的 skill 不會出現在清單中，成本為 0（mattpocock 的 39 個 skill 中有 24 個）。報告會標出 L1 計算了哪些欄位。若 skill 在 frontmatter 設定了 `metadata.short-description`，報告也會列出這個短版本的成本，因為部分 Codex 清單會用短描述取代完整描述。
 
 *完整互動式排行榜：<https://eliot5566.github.io/skill-gate/>（用 `npm run benchmark && npm run leaderboard` 重新產生）。*
 
