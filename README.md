@@ -97,7 +97,7 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 
 ---
 
-## Daily-Driver Commands (v0.5.1)
+## Daily-Driver Commands (v0.5.2)
 
 ```bash
 # 1. Safe install wrapper (scans first, blocks CRITICAL, forwards clean installs to npx skills add).
