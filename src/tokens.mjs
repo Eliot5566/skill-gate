@@ -72,6 +72,20 @@ export async function createTokenCounter({ exact = false } = {}) {
   }
 }
 
+/** Fields that L1 counts, as Claude Code builds its always-on skill listing. */
+export const L1_COUNTED_FIELDS = 'name + description + when_to_use';
+
+/**
+ * Codex's extension and discovery catalogs show `metadata.short-description` from the SKILL.md
+ * frontmatter in place of the full description when a skill sets it (its core catalog keeps the
+ * full description). Returns the trimmed text, or '' when the skill sets none.
+ */
+export function codexShortDescription(skill) {
+  const meta = skill.frontmatter && skill.frontmatter.metadata;
+  const v = meta && typeof meta === 'object' ? meta['short-description'] : '';
+  return typeof v === 'string' ? v.trim() : '';
+}
+
 /** Text that sits in the always-on skill listing (what L1 measures). */
 export function listingText(skill) {
   const combined = [skill.description, skill.whenToUse].filter(Boolean).join(' ');
@@ -86,6 +100,11 @@ export function measureSkillTokens(skill, countFn = estimateTokens) {
   const l1Metadata = skill.disableModelInvocation
     ? 0
     : countFn(skill.name) + countFn(listingText(skill)) + HOST_WRAPPER_OVERHEAD_TOKENS;
+  const shortDescription = codexShortDescription(skill);
+  // Same row overhead as L1, with the short description in place of description + when_to_use.
+  const l1CodexShort = shortDescription && !skill.disableModelInvocation
+    ? countFn(skill.name) + countFn(shortDescription) + HOST_WRAPPER_OVERHEAD_TOKENS
+    : null;
   const l2Body = countFn(skill.body);
 
   let l3Total = 0;
@@ -127,6 +146,8 @@ export function measureSkillTokens(skill, countFn = estimateTokens) {
   return {
     name: skill.name,
     l1AlwaysOn: l1Metadata,
+    l1Fields: L1_COUNTED_FIELDS,
+    l1CodexShort,
     l2Body,
     l3Total,
     l3LargestFile,
@@ -160,6 +181,16 @@ export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 
     ? Math.round(incomingDetails.reduce((sum, s) => sum + s.l2Body, 0) / incomingDetails.length)
     : 0;
 
+  // Codex short-description variant: only for incoming skills that set metadata.short-description.
+  const shortSkills = incomingDetails.filter(d => d.l1CodexShort !== null);
+  const codexShortDescription = shortSkills.length
+    ? {
+        skills: shortSkills.length,
+        fullL1: shortSkills.reduce((sum, d) => sum + d.l1AlwaysOn, 0),
+        shortL1: shortSkills.reduce((sum, d) => sum + d.l1CodexShort, 0)
+      }
+    : null;
+
   let maxRef = null;
   const dataBloatWarnings = [];
   for (const s of incomingDetails) {
@@ -171,6 +202,8 @@ export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 
 
   return {
     mode,
+    l1Fields: L1_COUNTED_FIELDS,
+    codexShortDescription,
     perTurnStartupAdded,
     fleetBefore,
     otherAgentsL1,

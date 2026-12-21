@@ -305,6 +305,24 @@ async function run() {
     assert.ok(wtu.tokens.skills[0].l1AlwaysOn > plain.tokens.skills[0].l1AlwaysOn);
   });
 
+  await test('L1: report names the counted fields and shows the Codex metadata.short-description variant', async () => {
+    const longDesc = 'Reconciles parallel work across several projects, surfaces one real choice for the user, and applies the answer to every project it affects.';
+    const withShort = await scanTempSkill({ 'SKILL.md': `---\nname: cal-skill\ndescription: ${longDesc}\nmetadata:\n  short-description: Fewer interruptions\n---\n# x\n` });
+    const d = withShort.tokens.skills[0];
+    assert.equal(d.l1Fields, 'name + description + when_to_use');
+    assert.ok(d.l1CodexShort > 0 && d.l1CodexShort < d.l1AlwaysOn, 'short variant is cheaper than the full listing');
+    assert.deepEqual(withShort.tokens.codexShortDescription, { skills: 1, fullL1: d.l1AlwaysOn, shortL1: d.l1CodexShort });
+    const text = formatTerminalReport(withShort, { useColor: false });
+    assert.match(text, /L1 counts name \+ description \+ when_to_use/);
+    assert.match(text, /1 skill\(s\) set metadata\.short-description/);
+    const without = await scanTempSkill({ 'SKILL.md': `---\nname: cal-skill\ndescription: ${longDesc}\n---\n# x\n` });
+    assert.equal(without.tokens.skills[0].l1CodexShort, null);
+    assert.equal(without.tokens.codexShortDescription, null);
+    assert.doesNotMatch(formatTerminalReport(without, { useColor: false }), /short-description/);
+    const manual = await scanTempSkill({ 'SKILL.md': '---\nname: cal-skill\ndescription: Deploys things.\ndisable-model-invocation: true\nmetadata:\n  short-description: Deploy\n---\n# x\n' });
+    assert.equal(manual.tokens.skills[0].l1CodexShort, null, 'user-invoked skills are not in any listing');
+  });
+
   await test('Token estimator stays close to o200k_base on reference strings', async () => {
     // o200k_base counts measured with tiktoken. Short punctuation-dense code is the worst case;
     // over whole files the corpus error is ~3-6% (see README "Token accuracy").
