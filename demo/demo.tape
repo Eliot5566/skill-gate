@@ -13,7 +13,7 @@ Set TypingSpeed 40ms
 Set Padding 20
 
 Hide
-Type `export SG_HOME=$PWD && alias skill-gate='node "$SG_HOME/bin/skill-gate.mjs"' && cd $(mktemp -d) && git clone -q --depth 1 https://github.com/BagelHole/devops-security-agent-skills && git clone -q --depth 1 https://github.com/obsidianmd/obsidian-skills && clear`
+Type `export SG_HOME=$PWD SKILL_GATE_NO_STAR=1 && alias skill-gate='node "$SG_HOME/bin/skill-gate.mjs"' && cd $(mktemp -d) && git clone -q --depth 1 https://github.com/BagelHole/devops-security-agent-skills && git clone -q --depth 1 https://github.com/obsidianmd/obsidian-skills && clear`
 Enter
 Sleep 10s
 Show
