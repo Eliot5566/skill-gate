@@ -2,15 +2,25 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-**Agent Skills 的安裝守門員：在 skill 碰到你的 agent 之前，一次檢查安全、token 成本和觸發衝突。**
+**安裝 Agent Skills 之前先掃一遍：skill-gate 會擋下惡意的 `SKILL.md` 套件，並告訴你每個 skill 要花多少 token、會跟哪些已安裝的 skills 搶同一類 prompt。**
 
-別再閉著眼睛跑 `npx skills add`。直接把關卡放進安裝指令：
+![skill-gate demo：163 個 skill 的套件被要求審查，乾淨的套件通過](demo/skill-gate.gif)
+
+用它取代 `npx skills add`：
 
 ```bash
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
-它會先掃描，遇到 `CRITICAL` 就擋下，沒問題才交給 `npx skills add` 安裝。
+它會先掃描，遇到 `CRITICAL` 就擋下，沒問題才交給 `npx skills add` 安裝。零依賴，掃本機資料夾完全離線，MIT 授權。
+
+[![GitHub stars](https://img.shields.io/github/stars/Eliot5566/skill-gate?style=social)](https://github.com/Eliot5566/skill-gate)
+[![npm](https://img.shields.io/npm/v/@eliot5566/skill-gate)](https://www.npmjs.com/package/@eliot5566/skill-gate)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
+![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
+
+如果 skill-gate 幫你擋下了一次有問題的安裝，到 [GitHub](https://github.com/Eliot5566/skill-gate) 給個 ⭐，能讓更多人找到它。
 
 比單純的安全掃描多了這些：
 
@@ -48,14 +58,8 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 
 **怎麼看結果：** `PASS` = 沒有安全問題。`WARN` = 安裝前打開列出的 `file:line` 看一下（`HIGH` 是「請看這裡」，不是「惡意」）。`BLOCK` = 不要安裝：有 `CRITICAL` 符合已知攻擊手法。每份報告也會列出這些 skills 每輪增加的 token 成本，以及會跟哪些已安裝的 skills 衝突。
 
-![skill-gate demo：163 個 skill 的套件被要求審查，乾淨的套件通過](demo/skill-gate.gif)
-
 > `npx skills` 自己也提醒：*"Review skills before use; they run with full agent permissions."*  
 > 但沒有人會手動讀完 163 個 Markdown 檔和 40 個 Python 腳本。**`skill-gate` 在幾毫秒內完成掃描、評分、差異比對，並擋下不安全的安裝：零依賴、可離線、永久免費。**
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
-![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
 
 ---
 
@@ -121,7 +125,7 @@ npx @eliot5566/skill-gate . --offline --badge
 - **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描、回報打包進來的 `node_modules`/`.venv`，以及針對防禦性安全文件的校準。
 - **三層 Token 預算**（`L1` 啟動時永遠要付的成本、`L2` 啟用時的本文、`L3` 按需載入的參考檔，加上超過 25K 的 `L3-DATA-BLOAT` 警告）。加上 `--exact` 可在有安裝 `tiktoken` 時改用本機 `o200k_base`。
 - **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。已安裝的 skills 從 `~/.claude/skills`、`~/.agents/skills`、`~/.codex/skills`，以及目前資料夾往上到 repo 根目錄的 `.agents/skills` / `.claude/skills` 讀取。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。L1 的「Local Fleet」只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
-- **CI 整合**：`--json`、`--sarif`（GitHub Security 分頁），以及可直接使用的 GitHub Action：[`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml)。
+- **CI 整合**：`--json`、`--sarif`（GitHub Security 分頁），以及可直接使用的 GitHub Action：[`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml)。機器可讀的輸出絕不會包含終端機執行結束時那行 GitHub 連結；想在終端機也隱藏，設定 `SKILL_GATE_NO_STAR=1`。
 
 ## 結束代碼
 

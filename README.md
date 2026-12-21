@@ -2,15 +2,25 @@
 
 [English](README.md) · [繁體中文](https://github.com/Eliot5566/skill-gate/blob/main/README.zh-TW.md)
 
-**The install gatekeeper for Agent Skills: security + token budget + trigger collisions, checked before a skill touches your agent.**
+**Scan Agent Skills before you install them: skill-gate blocks malicious `SKILL.md` packs and shows what each skill costs in tokens and which installed skills it would clash with.**
 
-Stop running `npx skills add` blind. Put the gate in the install command itself:
+![skill-gate demo: a 163-skill pack is stopped for review, a clean pack passes](demo/skill-gate.gif)
+
+Use it in place of `npx skills add`:
 
 ```bash
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
-It scans first, stops on `CRITICAL`, and only then hands a clean install to `npx skills add`.
+It scans first, stops on `CRITICAL`, and only then hands a clean install to `npx skills add`. Zero dependencies, local scans run fully offline, MIT licensed.
+
+[![GitHub stars](https://img.shields.io/github/stars/Eliot5566/skill-gate?style=social)](https://github.com/Eliot5566/skill-gate)
+[![npm](https://img.shields.io/npm/v/@eliot5566/skill-gate)](https://www.npmjs.com/package/@eliot5566/skill-gate)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
+![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
+
+If skill-gate stops one bad install for you, a ⭐ on [GitHub](https://github.com/Eliot5566/skill-gate) helps other people find it.
 
 What it adds on top of a security scan:
 
@@ -48,14 +58,8 @@ npx @eliot5566/skill-gate add owner/repo -g     # scan first, then install only 
 
 **Reading the result:** `PASS` = no security findings. `WARN` = open the listed `file:line` before installing (`HIGH` means "read this", not "malware"). `BLOCK` = do not install: a `CRITICAL` finding matches a known attack pattern. Every report also shows the token cost the skills add to each turn and which installed skills they would fight with.
 
-![skill-gate demo: a 163-skill pack is stopped for review, a clean pack passes](demo/skill-gate.gif)
-
 > `npx skills` warns: *"Review skills before use; they run with full agent permissions."*  
 > Nobody reads 163 Markdown files and 40 Python scripts by hand. **`skill-gate` scans, scores, diffs, and blocks unsafe installs in milliseconds — zero dependencies, offline-capable, free forever.**
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
-![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
 
 ---
 
@@ -121,7 +125,7 @@ npx @eliot5566/skill-gate . --offline --badge
 - **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, vendored `node_modules`/`.venv` reported, and defensive security-doc calibration.
 - **3-Layer Token Budget** (`L1` always-on startup tax, `L2` activation body, `L3` on-demand refs + `L3-DATA-BLOAT` > 25K warning). Pass `--exact` to use local `tiktoken` (`o200k_base`) when installed.
 - **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). Installed skills are read from `~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`, and `.agents/skills` / `.claude/skills` in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). L1 "Local Fleet" counts only skills Claude Code loads; skills only other agents load are shown on a separate line. Re-scanning a skill you already have installed shows `SAME` instead of a collision.
-- **CI Integration**: `--json`, `--sarif` (GitHub Security tab), and a drop-in GitHub Action at [`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml).
+- **CI Integration**: `--json`, `--sarif` (GitHub Security tab), and a drop-in GitHub Action at [`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml). Machine-readable output never includes the one-line GitHub link that a terminal run prints at the end; set `SKILL_GATE_NO_STAR=1` to hide it there too.
 
 ## Exit Codes
 

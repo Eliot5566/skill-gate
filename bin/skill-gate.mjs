@@ -8,11 +8,20 @@ import { formatTerminalReport, formatSarif, formatBadge } from '../src/reporter.
 import { diffSkillTargets, formatDiffReport } from '../src/diff.mjs';
 import { buildSkillsAddArgs, evaluateAddGate, executeSkillsAdd } from '../src/add.mjs';
 import { runDemo, formatDemo } from '../src/demo.mjs';
+import { shouldShowStarHint, formatStarHint } from '../src/star.mjs';
 
-function writeAndExit(text, code) {
+/** Writes the GitHub star line to stderr (see src/star.mjs for when it is skipped), then calls done. */
+function printStarHint(done) {
+  if (!shouldShowStarHint()) return done();
+  const useColor = !process.env.NO_COLOR;
+  process.stderr.write(`\n${formatStarHint({ useColor })}\n`, done);
+}
+
+function writeAndExit(text, code, { starHint = false } = {}) {
   const payload = text.endsWith('\n') ? text : `${text}\n`;
   process.stdout.write(payload, () => {
-    process.exit(code);
+    if (starHint) printStarHint(() => process.exit(code));
+    else process.exit(code);
   });
 }
 
@@ -54,6 +63,10 @@ Options:
   --force               (add) Override BLOCK verdict (not recommended)
   -v, --version         Show version
   -h, --help            Show this help message
+
+Environment:
+  SKILL_GATE_NO_STAR=1  Hide the one-line GitHub link printed after a report (it is never printed
+                        with --json/--sarif/--badge, when stderr is not a terminal, or when CI is set)
 
 Exit codes:
   0  PASS   Clean scan / no regression
@@ -244,7 +257,7 @@ async function main() {
     if (opts.json) {
       return writeAndExit(JSON.stringify(results.map(r => ({ sample: r.sample.folder, report: r.report })), null, 2), 0);
     }
-    return writeAndExit(formatDemo(results, { formatTerminalReport }), 0);
+    return writeAndExit(formatDemo(results, { formatTerminalReport }), 0, { starHint: true });
   }
 
   // Subcommand: diff <before> <after>
@@ -335,15 +348,17 @@ async function main() {
       if (gate.allowed) {
         if (opts.dryRun) {
           text += `DRY-RUN: would execute → ${cmdPreview}`;
-          return writeAndExit(text, 0);
+          return writeAndExit(text, 0, { starHint: true });
         }
         process.stdout.write(text + `Executing → ${cmdPreview}\n\n`, () => {
           const code = executeSkillsAdd(npxArgs);
-          process.exit(code);
+          // Only after a successful install: a failed npx skills add should end on its own error.
+          if (code === 0) printStarHint(() => process.exit(code));
+          else process.exit(code);
         });
         return;
       }
-      return writeAndExit(text, gate.exitCode);
+      return writeAndExit(text, gate.exitCode, { starHint: true });
     }
 
     if (opts.localOnly && report.target.skillsCount === 0 && !opts.json && !opts.sarif && !opts.badge) {
@@ -366,7 +381,7 @@ async function main() {
     else if (opts.badge) output = formatBadge(report);
     else output = formatTerminalReport(report);
 
-    writeAndExit(output, report.exitCode);
+    writeAndExit(output, report.exitCode, { starHint: !opts.json && !opts.sarif && !opts.badge });
   } catch (err) {
     process.stderr.write(`skill-gate error: ${err.message}\n`);
     process.exitCode = EXIT_ERROR;

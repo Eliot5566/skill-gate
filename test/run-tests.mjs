@@ -9,6 +9,7 @@ import { buildSkillsAddArgs, evaluateAddGate } from '../src/add.mjs';
 import { formatSarif, formatBadge, formatTerminalReport } from '../src/reporter.mjs';
 import { estimateTokens } from '../src/tokens.mjs';
 import { runDemo, formatDemo } from '../src/demo.mjs';
+import { shouldShowStarHint, formatStarHint, REPO_URL } from '../src/star.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -558,6 +559,44 @@ async function run() {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  await test('Star hint: shown only in a terminal, never for machine output, in CI or when SKILL_GATE_NO_STAR is set', async () => {
+    const tty = { isTTY: true };
+    assert.equal(shouldShowStarHint({ env: {}, stream: tty }), true);
+    assert.equal(shouldShowStarHint({ env: {}, stream: { isTTY: false } }), false);
+    assert.equal(shouldShowStarHint({ env: {}, stream: undefined }), false);
+    assert.equal(shouldShowStarHint({ env: {}, stream: tty, machineOutput: true }), false);
+    assert.equal(shouldShowStarHint({ env: { CI: 'true' }, stream: tty }), false);
+    assert.equal(shouldShowStarHint({ env: { CI: 'false' }, stream: tty }), true);
+    assert.equal(shouldShowStarHint({ env: { SKILL_GATE_NO_STAR: '1' }, stream: tty }), false);
+    assert.equal(shouldShowStarHint({ env: { SKILL_GATE_NO_STAR: '0' }, stream: tty }), true);
+
+    const plain = formatStarHint();
+    assert.ok(plain.includes(REPO_URL) && plain.includes('SKILL_GATE_NO_STAR=1') && !plain.includes('\x1b['));
+    assert.equal(plain.split('\n').length, 1);
+    assert.ok(formatStarHint({ useColor: true }).startsWith('\x1b[2m'));
+  });
+
+  await test('Star hint: piped CLI runs keep stdout and stderr free of it, so --json still parses', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const cli = path.join(root, 'bin', 'skill-gate.mjs');
+    const env = { ...process.env };
+    delete env.CI;
+    delete env.SKILL_GATE_NO_STAR;
+    const runs = [
+      [cli, 'demo'],
+      [cli, cleanSkill, '--offline', '--fleet', installedFleet],
+      [cli, 'add', cleanSkill, '--offline', '--fleet', installedFleet, '--dry-run'],
+      [cli, cleanSkill, '--offline', '--fleet', installedFleet, '--json']
+    ];
+    for (const args of runs) {
+      const res = spawnSync(process.execPath, args, { env });
+      assert.ok(!res.stdout.toString().includes(REPO_URL), `stdout of ${args.slice(1).join(' ')}`);
+      assert.ok(!res.stderr.toString().includes(REPO_URL), `stderr of ${args.slice(1).join(' ')}`);
+    }
+    const json = spawnSync(process.execPath, runs[3], { env });
+    assert.equal(JSON.parse(json.stdout.toString()).verdict, 'PASS');
   });
 
   console.log(`\nAll ${passed} tests passed.`);
