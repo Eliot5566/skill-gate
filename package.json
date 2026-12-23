@@ -14,7 +14,7 @@
     "url": "https://github.com/Eliot5566/skill-gate/issues"
   },
   "bin": {
-    "skill-gate": "./bin/skill-gate.mjs"
+    "skill-gate": "bin/skill-gate.mjs"
   },
   "main": "./src/index.mjs",
   "exports": {
