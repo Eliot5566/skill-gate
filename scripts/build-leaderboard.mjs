@@ -43,7 +43,7 @@ const stars = n => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const description = `${rows.length} most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: ${count('PASS')} PASS, ${count('WARN')} WARN, ${count('BLOCK')} BLOCK.`;
 // Notes from reading each BLOCK in context. They hold for one commit: after a rescan of newer code the note is dropped.
 const { reviews } = JSON.parse(fs.readFileSync(path.join(root, 'benchmarks', 'reviews.json'), 'utf8'));
-const REVIEW_LABEL = { teaching: 'Teaching material', 'false-alarm': 'False alarm', 'real-risk': 'Real risk' };
+const REVIEW_LABEL = { teaching: 'Teaching material', 'false-alarm': 'False alarm', 'manual-review': 'Needs manual review' };
 const reviewHtml = r => {
   if (r.verdict !== 'BLOCK') return '';
   const v = reviews[r.repo];

@@ -20,13 +20,13 @@
   },
   "davila7/claude-code-templates": {
    "commit": "43fe0c7e06d3d4fdc85615b780a78ff16c50b568",
-   "result": "real-risk",
-   "note": "Tells the agent to pipe an installer into a shell over plain FTP. The host is the US NCBI, but FTP is not encrypted, so anyone on the network path could change the script."
+   "result": "manual-review",
+   "note": "A reference document gives a command that pipes an installer into a shell over plain FTP. The host is ftp.ncbi.nlm.nih.gov (US NCBI). FTP is not encrypted."
   },
   "TencentCloud/TencentDB-Agent-Memory": {
    "commit": "8dd01fedd2741b75503a1c0b8acd3beb69e97a50",
-   "result": "real-risk",
-   "note": "The install script pipes get.openclaw.dev into bash by default when OpenClaw is missing. OpenClaw's own documentation names openclaw.ai instead. We did not establish who runs the other host, so check it first."
+   "result": "manual-review",
+   "note": "The install script pipes https://get.openclaw.dev into bash when the OpenClaw CLI is missing, unless INSTALL_OPENCLAW is changed. OpenClaw's documentation gives openclaw.ai as the install address. We did not establish who runs get.openclaw.dev."
   },
   "alirezarezvani/claude-skills": {
    "commit": "40b19f35dbeb989f87fae219f700cbc7af635a61",
