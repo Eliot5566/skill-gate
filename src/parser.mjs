@@ -361,6 +361,8 @@ function foldHostVariants(skills) {
   return out;
 }
 
+const OTHER_AGENT_HOSTS = ['.codex', '.cursor', '.gemini'];
+
 export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {}) {
   if (customFleetDir) {
     return {
@@ -438,20 +440,31 @@ export function inspectLocalFleet({ scope = 'all', customFleetDir = null } = {})
     }
   }
 
-  // Codex also loads user skills from ~/.codex/skills (including its bundled .system skills).
+  // Folders only other agents load: Codex (~/.codex/skills, including its bundled .system skills), Cursor, Gemini CLI.
+  const otherAgentDirs = [];
   if (scope === 'global' || scope === 'all') {
-    const codexDir = path.join(home, '.codex', 'skills');
-    if (fs.existsSync(codexDir)) {
-      searchedPaths.push(codexDir);
-      for (const s of discoverSkills(codexDir)) {
-        const real = (() => {
-          try { return fs.realpathSync(s.dir); } catch { return s.dir; }
-        })();
-        if (seenDirs.has(real)) continue;
-        seenDirs.add(real);
-        s.claudeVisible = false;
-        skills.push(s);
-      }
+    for (const host of OTHER_AGENT_HOSTS) otherAgentDirs.push(path.join(home, host, 'skills'));
+  }
+  if (scope === 'project' || scope === 'all') {
+    for (const dir of projectDirsUpToRepoRoot(cwd, home)) {
+      for (const host of OTHER_AGENT_HOSTS) otherAgentDirs.push(path.join(dir, host, 'skills'));
+    }
+  }
+  const seenCopies = new Set(skills.map(s => `${s.name}::${s.contentHash}`));
+  for (const agentDir of otherAgentDirs) {
+    if (!fs.existsSync(agentDir)) continue;
+    searchedPaths.push(agentDir);
+    for (const s of discoverSkills(agentDir)) {
+      const real = (() => {
+        try { return fs.realpathSync(s.dir); } catch { return s.dir; }
+      })();
+      // The same skill copied into several agents' folders is one skill, not a collision with itself.
+      const copyKey = `${s.name}::${s.contentHash}`;
+      if (seenDirs.has(real) || seenCopies.has(copyKey)) continue;
+      seenDirs.add(real);
+      seenCopies.add(copyKey);
+      s.claudeVisible = false;
+      skills.push(s);
     }
   }
 

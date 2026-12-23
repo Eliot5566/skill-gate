@@ -13,14 +13,14 @@
       "INFO": 0
     },
     "l1StartupTokens": 32,
-    "l2MaxBody": 6532,
-    "l3MaxRef": 101681,
-    "dataBloatCount": 9,
+    "l2MaxBody": 6594,
+    "l3MaxRef": 89421,
+    "dataBloatCount": 5,
     "collisionCount": 0,
     "highCollisionCount": 0,
     "greedyCount": 0,
-    "stdoutBytes": 9514,
-    "scanMs": 789
+    "stdoutBytes": 7680,
+    "scanMs": 1136
   },
   {
     "repo": "mattpocock/skills",
@@ -37,13 +37,13 @@
     },
     "l1StartupTokens": 963,
     "l2MaxBody": 2919,
-    "l3MaxRef": 2787,
+    "l3MaxRef": 2956,
     "dataBloatCount": 0,
     "collisionCount": 3,
     "highCollisionCount": 1,
     "greedyCount": 0,
-    "stdoutBytes": 18849,
-    "scanMs": 76
+    "stdoutBytes": 22336,
+    "scanMs": 109
   },
   {
     "repo": "cloudflare/security-audit-skill",
@@ -65,8 +65,8 @@
     "collisionCount": 1,
     "highCollisionCount": 1,
     "greedyCount": 0,
-    "stdoutBytes": 6380,
-    "scanMs": 287
+    "stdoutBytes": 6684,
+    "scanMs": 342
   },
   {
     "repo": "obsidianmd/obsidian-skills",
@@ -88,31 +88,31 @@
     "collisionCount": 0,
     "highCollisionCount": 0,
     "greedyCount": 0,
-    "stdoutBytes": 3235,
-    "scanMs": 27
+    "stdoutBytes": 3969,
+    "scanMs": 48
   },
   {
     "repo": "anthropics/skills",
     "skillsCount": 20,
     "collapsedMirrors": 0,
     "verdict": "WARN",
-    "score": 68,
+    "score": 48,
     "counts": {
       "CRITICAL": 0,
-      "HIGH": 1,
+      "HIGH": 3,
       "MEDIUM": 5,
       "LOW": 2,
-      "INFO": 16
+      "INFO": 14
     },
     "l1StartupTokens": 2324,
-    "l2MaxBody": 27276,
-    "l3MaxRef": 91090,
-    "dataBloatCount": 11,
+    "l2MaxBody": 27431,
+    "l3MaxRef": 99168,
+    "dataBloatCount": 13,
     "collisionCount": 0,
     "highCollisionCount": 0,
     "greedyCount": 0,
-    "stdoutBytes": 29167,
-    "scanMs": 806
+    "stdoutBytes": 32088,
+    "scanMs": 1059
   },
   {
     "repo": "vercel-labs/agent-skills",
@@ -134,8 +134,8 @@
     "collisionCount": 1,
     "highCollisionCount": 0,
     "greedyCount": 0,
-    "stdoutBytes": 8777,
-    "scanMs": 198
+    "stdoutBytes": 9683,
+    "scanMs": 335
   },
   {
     "repo": "BagelHole/devops-security-agent-skills",
@@ -145,10 +145,10 @@
     "score": 0,
     "counts": {
       "CRITICAL": 0,
-      "HIGH": 17,
+      "HIGH": 22,
       "MEDIUM": 27,
       "LOW": 0,
-      "INFO": 15
+      "INFO": 16
     },
     "l1StartupTokens": 8765,
     "l2MaxBody": 10564,
@@ -157,8 +157,8 @@
     "collisionCount": 30,
     "highCollisionCount": 12,
     "greedyCount": 5,
-    "stdoutBytes": 102052,
-    "scanMs": 441
+    "stdoutBytes": 119999,
+    "scanMs": 598
   },
   {
     "repo": "obra/superpowers",
@@ -180,8 +180,8 @@
     "collisionCount": 1,
     "highCollisionCount": 0,
     "greedyCount": 0,
-    "stdoutBytes": 10188,
-    "scanMs": 86
+    "stdoutBytes": 11611,
+    "scanMs": 145
   },
   {
     "repo": "pbakaus/impeccable",
@@ -197,14 +197,14 @@
       "INFO": 0
     },
     "l1StartupTokens": 137,
-    "l2MaxBody": 1648,
+    "l2MaxBody": 1668,
     "l3MaxRef": 651048,
     "dataBloatCount": 2,
     "collisionCount": 0,
     "highCollisionCount": 0,
     "greedyCount": 0,
-    "stdoutBytes": 3551,
-    "scanMs": 2920
+    "stdoutBytes": 3769,
+    "scanMs": 4159
   },
   {
     "repo": "zarazhangrui/frontend-slides",
@@ -226,7 +226,7 @@
     "collisionCount": 0,
     "highCollisionCount": 0,
     "greedyCount": 0,
-    "stdoutBytes": 2503,
-    "scanMs": 427
+    "stdoutBytes": 2721,
+    "scanMs": 549
   }
 ]

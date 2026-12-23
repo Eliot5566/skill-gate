@@ -16,7 +16,7 @@ const TOKEN_PIECE_RE = /([A-Za-z]+)|(\d+)|(\n+)|([ \t]{2,})|( )|([\u3040-\u30ff\
 /**
  * Zero-dependency offline token estimator for mixed Markdown, code and CJK, calibrated against
  * tiktoken o200k_base on ~6,000 skill files from 19 public skill repos (median error about 1-5%
- * per file; see test/token-accuracy). Claude's own tokenizer is not public and usually counts
+ * per file; see scripts/token-accuracy.mjs). Claude's own tokenizer is not public and usually counts
  * somewhat more, so treat numbers as estimates and use --exact for o200k_base counts.
  */
 export function estimateTokens(text) {

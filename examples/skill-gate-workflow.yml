@@ -26,4 +26,5 @@ jobs:
         with:
           sarif_file: skill-gate.sarif
       - name: Enforce skill-gate policy
-        run: npx -y @eliot5566/skill-gate . --offline
+        # Fails on BLOCK (exit 2) and on "nothing scanned" (exit 3). WARN (exit 1) passes; add --strict to fail on it too.
+        run: npx -y @eliot5566/skill-gate . --offline || [ $? -eq 1 ]
