@@ -18,7 +18,7 @@ Security rules
 - Every finding shows the matched text. Every report says which files were read and the content hash and commit.
 
 Token cost
-- **Fix: L1 was too high.** It added 18 tokens of overhead per skill. The requests Claude Code sends show 1 to 3 (`- name: description - when_to_use`), so earlier versions overstated the listing, typically by about 23%.
+- **Fix: L1 was too high.** It added 18 tokens of overhead per skill. The requests Claude Code sends show 1 to 3 (`- name: description - when_to_use`), so the L1 estimate for the same pack is typically about 19% lower than before. Claude's own count is higher than our estimate: 91 against 49 for the one skill measured with `--live`.
 - The report shows the total before, the change and the total after install, then the cost of each skill, and the break-even for one use.
 - The report says whether the skills fit Claude Code's listing. At a 200K context the built-in skills already fill the default budget, so added skills are listed by name only.
 - `diff` lists the token change of each skill.

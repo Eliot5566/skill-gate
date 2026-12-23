@@ -166,8 +166,8 @@ $ npx @eliot5566/skill-gate measure obsidianmd/obsidian-skills --skill json-canv
 
 - **算了哪些內容**，已和 Claude Code 2.1.357 實際送出的請求核對。上面那 7 個 skill，skill-gate 和真實請求都是 1,890 個字元。你可以用自己的 skill 和版本重做：`skill-gate measure <資料夾>`。它只會連到你電腦上的替代伺服器。
 - **換算成多少 token** 是估計值。在 63 個公開 skill repo（9,380 個 skill，2026 年 12 月）上和 `tiktoken` `o200k_base` 對照，L1 整體低估 3%：38 個 repo 誤差在 ±6% 內，9 個誤差 10-22%，幾乎都是低估。L2 有 49 個 repo 在 ±4% 內。
-- **Claude 自己的 tokenizer 沒有公開**，可能算得比 `o200k_base` 多，所以實際用量可能更高。安裝後可以在 Claude Code 用 `/context` 看它計算的數字。
-- **舊版高估了 L1**，通常高約 23%，因為每個 skill 都多加了 18 個 token 的外框成本。0.7.0 已修正。
+- **Claude 實際計算的 token 會比估計值多。** Claude 的 tokenizer 沒有公開。目前用 `measure --live` 實測過一個 skill（`json-canvas`，Claude Code 2.1.356，`claude-opus-5-6`）：我們估計 49，Claude 算 91；我們估計 2,576，Claude 算 3,802。只有一個 skill 還不足以校正估計值，需要準確數字時請用 `--live`。安裝後可以在 Claude Code 用 `/context` 看它計算的數字。
+- **舊版在 L1 為每個 skill 多加了 18 個 token**，但 Claude Code 並不會送出那些文字。0.7.0 已移除，所以同一包 skill 的 L1 估計值通常比舊版低約 19%。
 
 要拿到 `o200k_base` 的數字，在目前專案或 skill-gate 旁邊安裝 `tiktoken`，再加上 `--exact`：
 

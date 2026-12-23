@@ -155,6 +155,7 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     lines.push(`  ${c('dim', "few of your own tasks with and without it (Anthropic's skill-creator compares pass rate and tokens for you).", useColor)}`);
   }
   lines.push(`  ${c('dim', `L1 counts ${t.l1Fields || 'name + description + when_to_use'}, as Claude Code lists them. L1 and L2 stay in context for later turns.`, useColor)}`);
+  lines.push(`  ${c('dim', "Claude's own count can be clearly higher than these estimates. For its exact number: skill-gate measure <target> --live", useColor)}`);
   const l = t.listing;
   if (l && l.charsAfter > l.roomChars['1M']) {
     lines.push(`  ${c('yellow', `Too large for Claude Code's skill listing even at a 1M context: ${fmtNum(l.charsAfter)} characters for about ${fmtNum(l.roomChars['1M'])} of room.`, useColor)}`);

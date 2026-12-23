@@ -166,8 +166,8 @@ Scanned on 2026-12-23. The [leaderboard](https://eliot5566.github.io/skill-gate/
 
 - **What is counted** was checked against the requests Claude Code 2.1.357 sends. For the seven skills above, skill-gate and the real request both give 1,890 characters. Repeat it with your own skills and version: `skill-gate measure <folder>`.
 - **How it is counted** is an estimate. Against `tiktoken` `o200k_base` on 63 public skill repos (9,380 skills, December 2026), the repo totals for L1 were 3% low overall: 38 repos were within ±6%, and 9 were off by 10-22%, nearly all too low. For L2, 49 of the 63 were within ±4%.
-- **Claude's own tokenizer is not public** and may count more than `o200k_base`, so your bill can be higher. In Claude Code, `/context` shows what it counts after an install.
-- **Earlier versions overstated L1**, typically by about 23%, because they assumed 18 tokens of overhead per skill. Fixed in 0.7.0.
+- **Expect Claude to count more than the estimate.** Claude's tokenizer is not public. In the one skill we have measured with `measure --live` (`json-canvas`, Claude Code 2.1.356, `claude-opus-5-6`), Claude counted 91 tokens where we estimated 49, and 3,802 where we estimated 2,576. One skill is too few to correct the estimates with, so use `--live` when the exact number matters. In Claude Code, `/context` shows what it counts after an install.
+- **Earlier versions added 18 tokens per skill to L1** for text that Claude Code does not send. 0.7.0 removes them, so its L1 estimate for the same pack is typically about 19% lower.
 
 For `o200k_base` counts, install `tiktoken` in the current project or next to skill-gate and add `--exact`:
 
