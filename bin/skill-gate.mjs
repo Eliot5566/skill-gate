@@ -44,8 +44,8 @@ Examples:
   npx @eliot5566/skill-gate add owner/repo -g        Scan, then install only if safe
 
 Options:
-  --local-only          Audit installed skills: ~/.claude/skills, ~/.agents/skills, ~/.codex/skills,
-                        and .claude/skills / .agents/skills from here up to the repo root
+  --local-only          Audit installed skills: the skills folders of .claude, .agents, .codex, .cursor and .gemini,
+                        in your home folder and from here up to the repo root
   --fleet <dir>         Compare against a custom installed-skills directory
   --scope <all|global|project>
                         Local install paths to inspect (default: all)
@@ -70,7 +70,7 @@ Environment:
 
 Exit codes:
   0  PASS   Clean scan / no regression
-  1  WARN   Review recommended
+  1  WARN   Review recommended (add installs only with --yes)
   2  BLOCK  Critical security issue detected (or WARN with --strict)
   3  ERROR  Nothing scanned: bad path/URL, clone failure, or no SKILL.md found`, 0);
 }
@@ -316,6 +316,9 @@ async function main() {
       strict: opts.strict,
       exact: opts.exact,
       dedupByName: opts.dedupByName,
+      // `skill-gate-ignore` comments are for authors checking their own folder. They come with the skill, so they
+      // count for nothing when deciding whether to install it or when scanning someone else's repo.
+      honorIgnores: opts.command !== 'add' && !cleanupDir,
       selectedSkills: opts.command === 'add' ? opts.selectedSkills.filter(Boolean) : []
     });
 
@@ -365,7 +368,7 @@ async function main() {
       return writeAndExit([
         `skill-gate v${VERSION}: no installed skills found, so there is nothing to audit yet.`,
         '',
-        'Looked in: ~/.claude/skills, ~/.agents/skills, ~/.codex/skills, and .claude/skills / .agents/skills',
+        'Looked in: the skills folders of .claude, .agents, .codex, .cursor and .gemini, in your home folder and',
         'from this folder up to the repo root' + (opts.scope !== 'all' ? ` (scope: ${opts.scope}).` : '.'),
         '',
         'Try instead:',

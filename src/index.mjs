@@ -3,7 +3,7 @@ import { scanSkillSecurity, computeTrustScore } from './security.mjs';
 import { aggregateTokenBudget, createTokenCounter } from './tokens.mjs';
 import { detectCollisions } from './collisions.mjs';
 
-export const VERSION = '0.5.3';
+export const VERSION = '0.6.0';
 
 /**
  * Run a full skill-gate audit against a local path or the installed local fleet.
@@ -16,7 +16,8 @@ export async function scanSkills({
   strict = false,
   exact = false,
   dedupByName = false,
-  selectedSkills = []
+  selectedSkills = [],
+  honorIgnores = true
 } = {}) {
   const startedAt = Date.now();
   const counter = await createTokenCounter({ exact });
@@ -56,7 +57,7 @@ export async function scanSkills({
       const copies = [{ relDir: skill.relDir, files: skill.files }, ...(skill.variants || [])];
       for (const copy of copies) {
         const view = copy.files === skill.files ? skill : { ...skill, files: copy.files, vendoredDirs: [] };
-        for (const f of scanSkillSecurity(view)) {
+        for (const f of scanSkillSecurity(view, { honorIgnores })) {
           const inner = f.file.slice(skill.folderName.length + 1);
           const key = `${f.ruleId}::${f.severity}::${inner}::${f.evidence}`;
           if (seen.has(key)) continue;
@@ -119,7 +120,7 @@ export async function scanSkills({
       verdict,
       exitCode,
       score,
-      summary: { counts },
+      summary: { counts, suppressed: allFindings.filter(f => f.suppressed && f.severity !== 'INFO').length },
       findings: allFindings,
       tokens,
       collisions,

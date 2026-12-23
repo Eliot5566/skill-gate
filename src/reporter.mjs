@@ -8,6 +8,9 @@ const ANSI = {
   cyan: '\x1b[36m'
 };
 
+// Claude Code's default skillListingBudgetFraction is 1% of the model's context window.
+const CLAUDE_LISTING_BUDGET_200K = 2000;
+
 function c(color, text, useColor) {
   return useColor ? `${ANSI[color]}${text}${ANSI.reset}` : text;
 }
@@ -30,7 +33,9 @@ export function verdictHint(report) {
     return '→ Review before installing. HIGH means "read this file", not "malware"; collisions mean skills may fight over the same requests.';
   }
   return report.target.skillsCount > 0
-    ? '→ No security issues found. Safe to install from a security point of view.'
+    ? report.summary.counts.LOW > 0
+      ? '→ No known attack pattern found, only LOW spec notes. A static scan cannot prove a skill is safe.'
+      : '→ No known attack pattern found. A static scan cannot prove a skill is safe.'
     : '→ Nothing to report.';
 }
 
@@ -86,6 +91,12 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
       }
     }
   }
+  if (counts.INFO > 0) {
+    lines.push(`  ${c('dim', `${counts.INFO} informational note(s) not shown (listed in --json).`, useColor)}`);
+  }
+  if (report.summary.suppressed > 0) {
+    lines.push(`  ${c('yellow', `${report.summary.suppressed} finding(s) hidden by skill-gate-ignore comments inside the scanned files (listed in --json).`, useColor)}`);
+  }
   lines.push('');
 
   // [2] TOKEN BUDGET
@@ -107,6 +118,10 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     );
   }
   lines.push(`  ${c('dim', `L1 counts ${t.l1Fields || 'name + description + when_to_use'} (Claude Code's skill listing).`, useColor)}`);
+  if (t.fleetAfter > CLAUDE_LISTING_BUDGET_200K) {
+    lines.push(`  ${c('dim', 'Claude Code caps this listing at 1% of the context window (about 2,000 tokens at 200K, 10,000 at 1M). Past the cap it', useColor)}`);
+    lines.push(`  ${c('dim', 'drops descriptions of the skills you use least, so those skills stop triggering on their own instead of costing more.', useColor)}`);
+  }
   if (t.codexShortDescription) {
     const cs = t.codexShortDescription;
     lines.push(`  ${c('dim', `${cs.skills} skill(s) set metadata.short-description, which some Codex catalogs show instead of the full description: ${fmtNum(cs.shortL1)} tokens/turn vs ${fmtNum(cs.fullL1)} with full descriptions.`, useColor)}`);

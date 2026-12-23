@@ -1,6 +1,6 @@
 {
   "name": "@eliot5566/skill-gate",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "VirusTotal + Lighthouse for Agent Skills — daily-driver gatekeeper for installing, diffing, and auditing SKILL.md repos before they touch your agent.",
   "type": "module",
   "license": "MIT",
@@ -14,7 +14,7 @@
     "url": "https://github.com/Eliot5566/skill-gate/issues"
   },
   "bin": {
-    "skill-gate": "./bin/skill-gate.mjs"
+    "skill-gate": "bin/skill-gate.mjs"
   },
   "main": "./src/index.mjs",
   "exports": {

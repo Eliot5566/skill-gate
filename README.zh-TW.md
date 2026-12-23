@@ -12,7 +12,7 @@
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
-它會先掃描，遇到 `CRITICAL` 就擋下，沒問題才交給 `npx skills add` 安裝。零依賴，掃本機資料夾完全離線，MIT 授權。
+它會先掃描。`BLOCK`（有 `CRITICAL`）會擋下安裝，`WARN` 會先暫停，等你看過後加 `--yes` 重跑，只有乾淨的結果才會直接交給 `npx skills add`。零依賴，掃本機資料夾完全離線，MIT 授權。
 
 [![GitHub stars](https://img.shields.io/github/stars/Eliot5566/skill-gate?style=social)](https://github.com/Eliot5566/skill-gate)
 [![npm](https://img.shields.io/npm/v/@eliot5566/skill-gate)](https://www.npmjs.com/package/@eliot5566/skill-gate)
@@ -25,11 +25,11 @@ npx @eliot5566/skill-gate add owner/repo -g
 比單純的安全掃描多了這些：
 
 - **關卡就是安裝指令。** 不用先裝一個掃描用的 skill，也不用叫 agent 自己審自己：`skill-gate add` 直接取代 `npx skills add`。
-- **Token 成本。** 每份報告都列出 skill 每一輪都要付的成本（L1）、啟用時載入的本文（L2），以及按需載入的檔案（L3）。估算器跟 `tiktoken` 對照過，單檔誤差中位數約 1-5%。
+- **Token 成本。** 每份報告都列出 skill 在常駐清單中佔多少（L1）、啟用時載入的本文（L2），以及按需載入的檔案（L3）。內建估算器[跟 `tiktoken` 對照過](#token-準確度)。
 - **觸發衝突。** 新 skill 會跟你已經安裝的 skills 比對，讓你看到哪些會搶同一類 prompt。
 - **公開 benchmark。** 10 個熱門 skill repo 的掃描結果和分數全部公開在 [leaderboard](https://eliot5566.github.io/skill-gate/)。
 
-安全掃描經過校準，讓每個警告都值得一看：**`HIGH` 的意思是「請打開這個 file:line 看一下」，不是「惡意程式」。** 只有 `CRITICAL`（符合已知攻擊手法）才會擋下安裝。
+安全掃描經過校準，讓每個警告都值得一看：**`HIGH` 的意思是「請打開這個 file:line 看一下」，不是「惡意程式」。** 只有 `CRITICAL`（符合已知攻擊手法）才會判定 `BLOCK`。
 
 ## 10 秒試用
 
@@ -56,10 +56,10 @@ npx @eliot5566/skill-gate --local-only          # 這台電腦上已安裝的 sk
 npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 ```
 
-**怎麼看結果：** `PASS` = 沒有安全問題。`WARN` = 安裝前打開列出的 `file:line` 看一下（`HIGH` 是「請看這裡」，不是「惡意」）。`BLOCK` = 不要安裝：有 `CRITICAL` 符合已知攻擊手法。每份報告也會列出這些 skills 每輪增加的 token 成本，以及會跟哪些已安裝的 skills 衝突。
+**怎麼看結果：** `PASS` = 沒有符合已知攻擊手法，也沒有需要審查的項目（可能仍會列出 LOW 的規格提醒）。`WARN` = 有東西要先看：列出 `file:line` 的安全問題（`HIGH` 是「請看這裡」，不是「惡意」）、觸發衝突，或 token 成本特別高。`BLOCK` = 不要安裝：有 `CRITICAL` 符合已知攻擊手法。每份報告也會列出這些 skills 每輪增加的 token 成本，以及會跟哪些已安裝的 skills 衝突。
 
 > `npx skills` 自己也提醒：*"Review skills before use; they run with full agent permissions."*  
-> 但沒有人會手動讀完 163 個 Markdown 檔和 40 個 Python 腳本。**`skill-gate` 在幾毫秒內完成掃描、評分、差異比對，並擋下不安全的安裝：零依賴、可離線、永久免費。**
+> 但沒有人會手動讀完一包 163 個 skill。**`skill-gate` 負責掃描、評分、差異比對，並擋下不安全的安裝，repo 下載完後通常不到一秒：零依賴、可離線、永久免費。**
 
 ---
 
@@ -71,25 +71,28 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 | **`obsidianmd/obsidian-skills`** | 7 | `+489` | `4,620` | `0 / 0` | `0` | **PASS · 100** |
 | **`cloudflare/security-audit-skill`** | 2 | `+229` | `8,409` | `0 / 0` | `1` | WARN · 98 |
 | **`obra/superpowers`** | 15 | `+771` | `4,575` | `0 / 0` | `1` | WARN · 96 |
-| **`pbakaus/impeccable`** | 1 (22 份各 host 副本) | `+137` | `1,648` | `0 / 0` | `0` | WARN · 90 |
+| **`pbakaus/impeccable`** | 1 (22 份各 host 副本) | `+137` | `1,668` | `0 / 0` | `0` | WARN · 90 |
 | **`mattpocock/skills`** | 39 | `+963` | `2,919` | `0 / 1` | `3` | WARN · 80 |
 | **`vercel-labs/agent-skills`** | 9 | `+779` | `3,900` | `0 / 0` | `1` | WARN · 76 |
-| **`anthropics/skills`** | 20 | `+2,324` | **`27,276`** | `0 / 1` | `0` | WARN · 68 |
-| **`mvanhorn/last30days-skill`** | 1 | **`+32`** | `6,532` | `0 / 6` | `0` | WARN · 40 |
-| **`BagelHole/devops-security-agent-skills`** | 163 | **`+8,765`** | `10,564` | `0 / 17` | `30` | WARN · 0 |
+| **`anthropics/skills`** | 20 | `+2,324` | **`27,431`** | `0 / 3` | `0` | WARN · 48 |
+| **`mvanhorn/last30days-skill`** | 1 | **`+32`** | `6,594` | `0 / 6` | `0` | WARN · 40 |
+| **`BagelHole/devops-security-agent-skills`** | 163 | **`+8,765`** | `10,564` | `0 / 22` | `30` | WARN · 0 |
 
 以空的已安裝清單掃描（你自己裝了哪些 skills 不影響這些數字）。怎麼解讀：
 
 - **`HIGH` 代表要審查，不代表惡意。** `SG-EXF-01` HIGH：腳本讀取具名的 API 憑證（例如 `FOO_API_KEY`）並發出 HTTP 請求，這是一般 API client 的正常認證方式。`SG-EXF-02` HIGH：文件叫 agent 把官方 HTTPS 安裝腳本 pipe 進 shell（`curl -fsSL https://ollama.com/install.sh | sh`）。`SG-CRED-01` HIGH：腳本會開啟瀏覽器 cookie 資料庫或系統鑰匙圈。
-- **`CRITICAL`（BLOCK）** 只用在：憑證檔（`~/.ssh/id_rsa`、`~/.aws`、`/etc/passwd`）、整包環境變數外流、把 secret 放進請求內容、已知的外洩端點（webhook.site、paste 網站、tunnel、裸 IP）、腳本內或走明文 HTTP 的 pipe-to-shell、隱藏 HTML 註解／不可見 Unicode、覆寫 prompt 的文字，以及 base64 payload。
+- **`CRITICAL`（BLOCK）** 只用在：腳本讀取憑證檔（`~/.ssh/id_rsa`、`~/.aws`、`/etc/passwd`）或整包環境變數，同時又有網路請求；文件叫 agent 用一行指令做完這兩件事；把 secret 放進請求內容；腳本用到 secret 且連到已知的外洩端點（webhook.site、paste 網站、tunnel、裸 IP）；腳本內或走明文 HTTP 把遠端程式碼送進 shell（包含 `bash <(curl ...)` 和 `sh -c "$(curl ...)"`）；帶有指令的隱藏 HTML 註解；不可見 Unicode；覆寫 prompt 的文字；以及 base64 payload。
+- **規則是正規表達式加上下文判斷，不是 AST，也不是 LLM。** 掃描器會分辨 fenced code block、引號、腳本註解與 docstring，以及檔案類型。放在引號或 code block 裡、旁邊寫著「untrusted」或「treat as data」這類字樣的覆寫文字是 `MEDIUM`；單純的唯讀 SQL 不會被標出。這些上下文是 skill 作者自己寫的，所以只能把問題降為需要審查，不能降成乾淨的 `PASS`。
+- **`<!-- skill-gate-ignore: RULE-ID -->`** 寫在某一行，可以在掃描你自己的本機資料夾時隱藏該行非 `CRITICAL` 的問題，報告會標明隱藏了幾個。它對 `add` 和 skill-gate 下載的 repo 無效，也永遠不能隱藏 `CRITICAL`。
 - **分數** = 100 減去每個不同問題的權重（CRITICAL 40、HIGH 20、MEDIUM 8、LOW 2）。同一個 skill 內重複的同一條規則只算一次，LOW 合計最多扣 10，只要有 CRITICAL 分數就封頂 39。分數以 repo 為單位，所以大型套件（163 個 skill）累積的不同問題會比單一 skill 的 repo 多。
 - **L1** 依照 Claude Code 的做法：`name` + `description` + `when_to_use`（skill 清單中截斷在 1,536 字元）。設定 `disable-model-invocation: true` 的 skill 不會出現在清單中，成本為 0（mattpocock 的 39 個 skill 中有 24 個）。報告會標出 L1 計算了哪些欄位。若 skill 在 frontmatter 設定了 `metadata.short-description`，報告也會列出這個短版本的成本，因為部分 Codex 清單會用短描述取代完整描述。
+- **L1 是清單的完整大小，還沒套用各 host 的上限。** Claude Code 預設[把清單限制在 context window 的 1%](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)（200K 約 2,000 tokens，1M 約 10,000）。超過之後會拿掉你最少用的 skills 的描述，所以套件太大時，代價是 skill 不再自動觸發，而不是 token 一直增加。總量超過 2,000 時報告會提醒。
 
 *完整互動式排行榜：<https://eliot5566.github.io/skill-gate/>（用 `npm run benchmark && npm run leaderboard` 重新產生）。*
 
 ### Token 準確度
 
-預設的零依賴估算器跟 `tiktoken` `o200k_base` 在 19 個公開 skill repo、約 6,000 個 skill 檔案上對照過：單檔誤差中位數約 1-5%（描述、本文、參考文件、腳本），repo 層級的 L1/L2 總數誤差約 ±6%（最差是 −11%，出現在充滿冷門產品名稱的描述）。Claude 自己的 tokenizer 沒有公開，一般會比 `o200k_base` 算得多一些，所以所有數字都請當作估計值。要拿到 `o200k_base` 的精確數字，在目前專案或 skill-gate 旁邊安裝 `tiktoken`，再加上 `--exact`：
+預設的零依賴估算器跟 `tiktoken` `o200k_base` 在 17 個公開 skill repo、約 7,800 段文字上對照過（2026 年 12 月）。本文、參考文件、腳本：單檔誤差中位數 2-5%，repo 層級的 L2 總數誤差在 ±4% 內。描述比較難估：L1 總數在 14 個 repo 誤差在 ±6% 內，另外 3 個描述充滿產品名稱的 repo 低估了 7-11%。可用 `scripts/token-accuracy.mjs` 重現。Claude 自己的 tokenizer 沒有公開，一般會比 `o200k_base` 算得多一些，所以所有數字都請當作估計值。要拿到 `o200k_base` 的精確數字，在目前專案或 skill-gate 旁邊安裝 `tiktoken`，再加上 `--exact`：
 
 ```bash
 npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
@@ -97,7 +100,7 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 
 ---
 
-## 日常指令（v0.5.3）
+## 日常指令（v0.6.0）
 
 ```bash
 # 1. 安全安裝包裝（先掃描、擋下 CRITICAL，乾淨的才轉給 npx skills add）。
@@ -124,15 +127,21 @@ npx @eliot5566/skill-gate . --offline --badge
 
 - **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描、回報打包進來的 `node_modules`/`.venv`，以及針對防禦性安全文件的校準。
 - **三層 Token 預算**（`L1` 啟動時永遠要付的成本、`L2` 啟用時的本文、`L3` 按需載入的參考檔，加上超過 25K 的 `L3-DATA-BLOAT` 警告）。加上 `--exact` 可在有安裝 `tiktoken` 時改用本機 `o200k_base`。
-- **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。已安裝的 skills 從 `~/.claude/skills`、`~/.agents/skills`、`~/.codex/skills`，以及目前資料夾往上到 repo 根目錄的 `.agents/skills` / `.claude/skills` 讀取。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。L1 的「Local Fleet」只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
+- **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。比對的是名稱和描述中的用詞，不是語意。已安裝的 skills 從 `.claude`、`.agents`、`.codex`、`.cursor`、`.gemini` 底下的 `skills` 資料夾讀取，包含家目錄，以及目前資料夾往上到 repo 根目錄。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。L1 的「Local Fleet」只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
 - **CI 整合**：`--json`、`--sarif`（GitHub Security 分頁），以及可直接使用的 GitHub Action：[`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml)。機器可讀的輸出絕不會包含終端機執行結束時那行 GitHub 連結；想在終端機也隱藏，設定 `SKILL_GATE_NO_STAR=1`。
+
+## 它做不到的事
+
+- 這是針對已知手法的靜態掃描。`PASS` 代表沒找到，不代表證明安全。
+- `add` 掃描完之後，`npx skills add` 會再下載一次 repo，所以兩次之間推上去的 commit 不在保護範圍內。要排除這個可能，請先 clone，再對本機資料夾執行 `add`。
+- 透過 plugin 安裝的 skills 不包含在 `--local-only` 裡。
 
 ## 結束代碼
 
 | 代碼 | 意義 |
 | :---: | :--- |
 | `0` | PASS |
-| `1` | WARN（建議審查） |
+| `1` | WARN（建議審查；`add` 沒加 `--yes` 就不會安裝） |
 | `2` | BLOCK（有 critical 問題），或加了 `--strict` 時的 WARN |
 | `3` | 沒有掃到任何東西：路徑或 URL 不存在、clone 失敗，或目標裡沒有 `SKILL.md` |
 
