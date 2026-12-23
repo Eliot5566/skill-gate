@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `--ai-review`: your own Claude Code reads each skill for harm that has no pattern to match. Off by default. It can only add findings, and each one must quote text that is in the file. Its accuracy has not been measured yet.
+
 ## 0.7.0
 
 **Far fewer false alarms.** We ran 0.6.0 on the 100 most-starred skill repos on GitHub and it said BLOCK for 59 of them. Reading the findings showed that most were wrong. 0.7.0 says BLOCK for 6 of the 100, and each remaining one is listed on the leaderboard with its file and line.

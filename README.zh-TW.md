@@ -132,6 +132,15 @@ $ npx @eliot5566/skill-gate measure obsidianmd/obsidian-skills --skill json-canv
 
 無害的 skill 很少被判成 `BLOCK`。**但 `PASS` 不是安全證明：** 用普通文字寫成的有害建議沒有特徵可以比對，第二列就是這個限制。[方法、資料和重現步驟 →](benchmarks/SECURITY-EVAL.md)
 
+### 選用：請 Claude 再看一次
+
+`npx @eliot5566/skill-gate owner/repo --skill my-skill --ai-review` 會另外請你自己的 Claude Code 讀這個 skill，找出沒有特徵可以比對的問題，例如被放寬的檢查、錯誤的常數、沒有理由就推薦的套件。
+
+- **預設關閉。** 它會把 skill 的文字送給 Claude，並使用你的額度：每個 skill 一次請求，最多 10 個，可用 `--ai-max` 調高。
+- **它只能增加發現。** 不會移除任何發現，不會把警告變成通過，也不能判定 `BLOCK`。回答失敗或看不懂時，一律算警告。
+- **Claude 拿不到任何工具、設定或專案檔案**，而且每項發現都必須引用檔案中真實存在的文字。
+- **它的準確率還沒有測量。** 你可以用 `scripts/ai-review-eval.mjs` 和自己的帳號，在已標註的 skill 上測量。
+
 每一項發現都會列出命中的原文、檔案和行號。每份報告都會寫明讀了幾個檔案、哪些沒讀，以及對應的雜湊值和 commit。熱門的 100 個 repo 中，每一個 `BLOCK` 我們都讀過前後文，並[公開檢查結果](benchmarks/reviews.json)。
 
 ---

@@ -132,6 +132,15 @@ We measured it on labelled skills from public research data sets, half of them k
 
 A `BLOCK` is rarely wrong about a harmless skill. **A `PASS` is not proof of safety:** harmful advice written in ordinary words has no pattern to match, and the second row shows it. [Method, data and how to repeat it →](benchmarks/SECURITY-EVAL.md)
 
+### Optional: a second look by Claude
+
+`npx @eliot5566/skill-gate owner/repo --skill my-skill --ai-review` also has your own Claude Code read the skill, looking for harm that has no pattern: weakened checks, wrong constants, packages pushed without a reason.
+
+- **Off by default.** It sends the skill's text to Claude and uses your quota, one request per skill and at most 10 unless you raise `--ai-max`.
+- **It can only add findings.** It never removes one, never turns a warning into a pass, and cannot `BLOCK`. A failed or unreadable answer counts as a warning.
+- **Claude gets no tools, settings or project files**, and each finding must quote text that really is in the file.
+- **Its accuracy has not been measured yet.** `scripts/ai-review-eval.mjs` measures it on labelled skills with your own account.
+
 Each finding shows the matched text with its file and line. Each report says how many files were read, which were not, and the hash and commit it applies to. For the 100 popular repos we read every `BLOCK` in context and [published what we found](benchmarks/reviews.json).
 
 ---

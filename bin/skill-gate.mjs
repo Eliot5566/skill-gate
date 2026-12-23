@@ -9,6 +9,7 @@ import { diffSkillTargets, formatDiffReport } from '../src/diff.mjs';
 import { buildSkillsAddArgs, evaluateAddGate, executeSkillsAdd } from '../src/add.mjs';
 import { runDemo, formatDemo } from '../src/demo.mjs';
 import { measureSkills, formatMeasure } from '../src/measure.mjs';
+import { reviewSkills, applyAiReview } from '../src/ai-review.mjs';
 import { discoverSkills } from '../src/parser.mjs';
 import { shouldShowStarHint, formatStarHint } from '../src/star.mjs';
 
@@ -62,10 +63,13 @@ Options:
   -s, --skill <name>    (add) Install specific skill(s) selectively; repeat it for more (owner/repo@name also works)
   -a, --agent <name>    (add) Forward --agent to npx skills add; repeat it for more
   --copy                (add) Forward --copy to npx skills add
+  --ai-review           Also have your own Claude Code read each skill for harm that has no pattern to match. Sends the
+                        skill's text to Claude and uses your quota: one request per skill. Off by default.
+  --ai-max <n>          (--ai-review) Most skills to review in one run (default: 10)
   --live                (measure) Ask Claude itself: makes real requests with your Claude Code sign-in
   --task "<prompt>"     (measure --live) Also run this task with and without the skill
   --runs <n>            (measure --live) Runs of the task on each side (default: 3)
-  --model <name>        (measure --live) Model to use
+  --model <name>        (measure --live, --ai-review) Model to use
   --out <file>          (measure) Save every number as JSON, so others can check it
   -g, --global          (add) Forward -g to npx skills add
   --dry-run             (add) Scan & preview npx skills add command without executing
@@ -109,6 +113,8 @@ function parseArgs(argv) {
     help: false,
     version: false,
     live: false,
+    aiReview: false,
+    aiMax: 10,
     task: null,
     runs: 3,
     model: null,
@@ -136,6 +142,12 @@ function parseArgs(argv) {
     else if (a === '-g' || a === '--global') opts.global = true;
     else if (a === '--copy') opts.copy = true;
     else if (a === '--live') opts.live = true;
+    else if (a === '--ai-review') opts.aiReview = true;
+    else if (a === '--ai-max') {
+      const value = argv[++i];
+      if (!/^[1-9]\d{0,3}$/.test(value || '')) throw new UsageError('--ai-max must be a number from 1 to 9999.');
+      opts.aiMax = Number(value);
+    }
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '-y' || a === '--yes') opts.yes = true;
     else if (a === '--force') opts.force = true;
@@ -161,6 +173,10 @@ function parseArgs(argv) {
       throw new UsageError(`unknown option ${a}${guess ? ` (did you mean ${guess}?)` : ''}. Run with --help to see all options.`);
     } else opts.positionals.push(a);
   }
+  if (opts.aiReview && (opts.localOnly || !['scan', 'add'].includes(opts.command))) {
+    throw new UsageError('--ai-review works when you scan or add a repo or folder. To review an installed skill, pass its folder.');
+  }
+  if (opts.aiReview && opts.offline) throw new UsageError('--ai-review sends the skill text to Claude, so it cannot run with --offline.');
   if (opts.command === 'measure' && !opts.live && opts.task) throw new UsageError('--task needs --live, because it makes real requests with your Claude account.');
   if (opts.command === 'add' || opts.command === 'measure') {
     // Same shorthand as `npx skills add owner/repo@skill-name`.
@@ -180,7 +196,7 @@ class UsageError extends Error {}
 const KNOWN_OPTIONS = [
   '--help', '--version', '--local-only', '--dedup-by-name', '--offline', '--exact', '--json', '--sarif',
   '--badge', '--strict', '--global', '--dry-run', '--yes', '--force', '--fleet', '--scope', '--skill', '--agent', '--copy',
-  '--live', '--task', '--runs', '--model', '--out'
+  '--live', '--task', '--runs', '--model', '--out', '--ai-review', '--ai-max'
 ];
 
 function editDistance(a, b) {
@@ -370,6 +386,18 @@ async function main() {
       try {
         report.coverage.commit = execFileSync('git', ['-C', cleanupDir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
       } catch { /* the content hash still identifies what was scanned */ }
+    }
+
+    if (opts.aiReview && report.verdict === 'BLOCK') {
+      process.stderr.write('AI review skipped: the scan already says BLOCK.\n');
+    } else if (opts.aiReview) {
+      const wanted = new Set(opts.selectedSkills);
+      const skills = discoverSkills(scanTarget, { deduplicateMirrors: true }).filter(s => !wanted.size || wanted.has(s.name) || wanted.has(s.folderName));
+      if (skills.length > opts.aiMax) {
+        fail(`--ai-review would make ${skills.length} requests to Claude, one per skill. Pick skills with --skill <name>, or allow it with --ai-max ${skills.length}.`);
+      }
+      process.stderr.write(`Sending the text of ${skills.length} skill(s) to Claude with your Claude Code sign-in.\n`);
+      applyAiReview(report, await reviewSkills(skills, { model: opts.model, log: m => process.stderr.write(`${m}\n`) }), { strict: opts.strict });
     }
 
     // Subcommand: measure <source> (same prompt with and without the skill)
