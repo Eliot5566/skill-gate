@@ -4,12 +4,16 @@ import { spawnSync } from 'node:child_process';
  * Safe install gatekeeper wrapper for `npx skills add <source>`.
  * Evaluates scan report policy and blocks CRITICAL installs unless --force is given.
  */
-export function buildSkillsAddArgs({ source, selectedSkills = [], global = false, yes = false }) {
+export function buildSkillsAddArgs({ source, selectedSkills = [], agents = [], global = false, copy = false, yes = false }) {
   const args = ['skills', 'add', source];
   for (const name of selectedSkills) {
     args.push('--skill', name);
   }
+  for (const agent of agents) {
+    args.push('--agent', agent);
+  }
   if (global) args.push('-g');
+  if (copy) args.push('--copy');
   if (yes) args.push('-y');
   return args;
 }

@@ -1,0 +1,12 @@
+{
+  "name": "skill-gate",
+  "description": "Scans Agent Skills before they are installed.",
+  "owner": { "name": "Eliot5566" },
+  "plugins": [
+    {
+      "name": "skill-gate",
+      "source": "./plugins/skill-gate",
+      "description": "Stops `npx skills add` until the skills have been scanned for hidden instructions, credential theft and remote code."
+    }
+  ]
+}

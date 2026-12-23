@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 
-const inputPath = process.argv[2] || path.join(root, 'benchmarks', 'skill-gate-benchmark-v02.json');
+const inputPath = process.argv[2] || path.join(root, 'benchmarks', 'leaderboard.json');
 const outputPath = process.argv[3] || path.join(root, 'docs', 'index.html');
 
 if (!fs.existsSync(inputPath)) {
@@ -14,8 +14,7 @@ if (!fs.existsSync(inputPath)) {
 }
 
 const raw = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
-const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-const rows = [...raw].sort((a, b) => (b.score - a.score) || (a.l1StartupTokens - b.l1StartupTokens));
+const rows = [...raw.rows].sort((a, b) => b.stars - a.stars);
 
 function escapeHtml(s) {
   return String(s ?? '')
@@ -32,26 +31,33 @@ function badgeMd(r) {
 }
 
 const totalSkills = rows.reduce((s, r) => s + (r.skillsCount || 0), 0);
-const maxL1 = Math.max(...rows.map(r => r.l1StartupTokens || 0), 1);
-const minL1 = Math.min(...rows.map(r => r.l1StartupTokens || 0));
-const passCount = rows.filter(r => r.verdict === 'PASS').length;
+const count = v => rows.filter(r => r.verdict === v).length;
+const sorted = rows.map(r => r.l1StartupTokens).sort((a, b) => a - b);
+const mid = sorted.length / 2;
+const medianL1 = Math.round((sorted[Math.ceil(mid) - 1] + sorted[Math.floor(mid)]) / 2);
+// Claude Code gives the skill listing 1% of the context window: about 2,000 tokens at 200K.
+const overBudget = rows.filter(r => r.l1StartupTokens > 2000).length;
+const stars = n => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+const description = `${rows.length} most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: ${count('PASS')} PASS, ${count('WARN')} WARN, ${count('BLOCK')} BLOCK.`;
+const criticalHtml = r => (r.critical?.length
+  ? `<ul class="why">${r.critical.slice(0, 3).map(f => `<li><a href="https://github.com/${escapeHtml(r.repo)}/blob/${r.commit}/${escapeHtml(f.path.split('/').map(encodeURIComponent).join('/'))}${f.line ? `#L${f.line}` : ''}" target="_blank" rel="noopener">${escapeHtml(f.path.split('/').pop())}:${f.line}</a> ${escapeHtml(f.message)}</li>`).join('')}</ul>`
+  : '');
 
 const tableRowsHtml = rows.map(r => {
   const pillClass = r.verdict === 'PASS' ? 'pass' : r.verdict === 'WARN' ? 'warn' : 'block';
-  const barPct = Math.max(2, Math.round(((r.l1StartupTokens || 0) / maxL1) * 100));
+  const barPct = Math.min(100, Math.max(2, Math.round(((r.l1StartupTokens || 0) / 2000) * 100))); // full bar = the 2,000-token listing budget
   const md = escapeHtml(badgeMd(r));
   return `
-      <tr data-verdict="${escapeHtml(r.verdict)}" data-search="${escapeHtml(r.repo.toLowerCase())}">
-        <td class="repo"><a href="https://github.com/${escapeHtml(r.repo)}" target="_blank" rel="noopener">${escapeHtml(r.repo)}</a><span class="sub">${r.skillsCount} skill(s)</span></td>
-        <td><span class="pill ${pillClass}">${escapeHtml(r.verdict)} · ${r.score}</span></td>
-        <td class="num">
+      <tr data-verdict="${escapeHtml(r.verdict)}" data-search="${escapeHtml(r.repo.toLowerCase())}" id="${escapeHtml(r.repo)}">
+        <td class="repo"><a href="https://github.com/${escapeHtml(r.repo)}" target="_blank" rel="noopener">${escapeHtml(r.repo)}</a><span class="sub">★ ${stars(r.stars)} · ${r.skillsCount.toLocaleString('en-US')} skill${r.skillsCount === 1 ? '' : 's'}</span>${criticalHtml(r)}</td>
+        <td data-v="${r.score}"><span class="pill ${pillClass}">${escapeHtml(r.verdict)} · ${r.score}</span></td>
+        <td class="num" data-v="${r.l1StartupTokens}">
           <div>+${Number(r.l1StartupTokens || 0).toLocaleString('en-US')}</div>
           <div class="bar"><span style="width:${barPct}%"></span></div>
         </td>
-        <td class="num">${Number(r.l2MaxBody || 0).toLocaleString('en-US')}</td>
-        <td class="num">${r.counts?.CRITICAL || 0} / ${r.counts?.HIGH || 0}</td>
-        <td class="num">${r.collisionCount || 0}</td>
-        <td class="num">${r.dataBloatCount || 0}</td>
+        <td class="num" data-v="${r.l2MaxBody}">${Number(r.l2MaxBody || 0).toLocaleString('en-US')}</td>
+        <td class="num" data-v="${(r.counts?.CRITICAL || 0) * 1e4 + (r.counts?.HIGH || 0)}">${r.counts?.CRITICAL || 0} / ${r.counts?.HIGH || 0}</td>
+        <td class="num" data-v="${r.collisionCount || 0}">${(r.collisionCount || 0).toLocaleString('en-US')}</td>
         <td><button class="copy-btn" data-badge="${md}">Copy Badge</button></td>
       </tr>`;
 }).join('\n');
@@ -61,7 +67,15 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>skill-gate Leaderboard — Agent Skills Trust & Token Index</title>
+<title>Are the top 100 Agent Skill repos safe to install? skill-gate leaderboard</title>
+<meta name="description" content="${escapeHtml(description)}" />
+<link rel="canonical" href="https://eliot5566.github.io/skill-gate/" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://eliot5566.github.io/skill-gate/" />
+<meta property="og:title" content="Are the top 100 Agent Skill repos safe to install?" />
+<meta property="og:description" content="${escapeHtml(description)}" />
+<meta property="og:image" content="https://eliot5566.github.io/skill-gate/og.png" />
+<meta name="twitter:card" content="summary_large_image" />
 <style>
   :root {
     --bg: #0b0f17;
@@ -98,28 +112,39 @@ const html = `<!doctype html>
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .bar { height: 5px; background: #1e293b; border-radius: 99px; margin-top: 5px; overflow: hidden; }
   .bar span { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #f59e0b); }
-  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
   .pill.pass { background: rgba(34,197,94,.16); color: #4ade80; border: 1px solid rgba(34,197,94,.35); }
   .pill.warn { background: rgba(245,158,11,.16); color: #fbbf24; border: 1px solid rgba(245,158,11,.35); }
   .pill.block { background: rgba(239,68,68,.16); color: #f87171; border: 1px solid rgba(239,68,68,.35); }
   .copy-btn { background: #1c2538; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 0.78rem; cursor: pointer; }
   .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .why { margin: 8px 0 0; padding-left: 16px; max-width: 440px; font-size: 0.78rem; color: var(--muted); }
+  .repo .why a { font-weight: 400; overflow-wrap: anywhere; }
+  th button { all: unset; cursor: pointer; }
+  th button:hover, th button:focus-visible { color: var(--accent); text-decoration: underline; }
+  tr:target { background: #1c2538; }
+  .links a, footer a, .note a { color: var(--accent); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 0.9rem; }
+  .note { color: var(--muted); font-size: 0.88rem; max-width: 760px; }
   footer { margin-top: 28px; color: var(--muted); font-size: 0.82rem; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>skill-gate Trust &amp; Token Leaderboard</h1>
-    <p>Static security, progressive-disclosure token cost, and trigger-collision scans on real GitHub Agent Skill repos. Run <code>npx @eliot5566/skill-gate add owner/repo</code> before every install.</p>
+    <h1>Are the top ${rows.length} Agent Skill repos safe to install?</h1>
+    <p>The most-starred GitHub repos that ship a <code>SKILL.md</code>, scanned on ${raw.scannedAt} by <a href="https://github.com/Eliot5566/skill-gate" style="color:var(--accent)">skill-gate</a>. Check any other repo before you install it: <code>npx @eliot5566/skill-gate owner/repo</code></p>
+    <div class="links"><a href="https://github.com/Eliot5566/skill-gate">GitHub</a><a href="https://www.npmjs.com/package/@eliot5566/skill-gate">npm</a><a href="https://github.com/Eliot5566/skill-gate/issues/new/choose">Report a wrong verdict</a></div>
   </header>
 
   <section class="kpis">
-    <div class="kpi"><div class="label">Repos Benchmarked</div><div class="val">${rows.length}</div></div>
-    <div class="kpi"><div class="label">Total Skills Audited</div><div class="val">${totalSkills.toLocaleString('en-US')}</div></div>
-    <div class="kpi"><div class="label">PASS verdict</div><div class="val">${passCount} / ${rows.length}</div></div>
-    <div class="kpi"><div class="label">L1 Startup Tax Range</div><div class="val">+${minL1} – +${maxL1.toLocaleString('en-US')}</div></div>
+    <div class="kpi"><div class="label">PASS / WARN / BLOCK</div><div class="val">${count('PASS')} / ${count('WARN')} / ${count('BLOCK')}</div></div>
+    <div class="kpi"><div class="label">Skills scanned</div><div class="val">${totalSkills.toLocaleString('en-US')}</div></div>
+    <div class="kpi"><div class="label">Median listing size</div><div class="val">${medianL1.toLocaleString('en-US')} tokens</div></div>
+    <div class="kpi"><div class="label">Over Claude Code's 2,000-token listing budget</div><div class="val">${overBudget} of ${rows.length}</div></div>
   </section>
+
+  <p class="note"><b>WARN means "read these lines first", not "malware".</b> BLOCK means a line matches a known attack pattern. Security-training packs that ship real payloads end up there too, so follow the link and judge for yourself. A static scan cannot prove that a repo is safe or malicious.</p>
 
   <div class="controls">
     <input id="q" type="search" placeholder="Filter repositories (e.g. obsidian, anthropics, security)..." />
@@ -135,14 +160,13 @@ const html = `<!doctype html>
     <table>
       <thead>
         <tr>
-          <th>Repository</th>
-          <th>Verdict</th>
-          <th class="num">L1 / Turn</th>
-          <th class="num">L2 Max Body</th>
-          <th class="num">Crit / High</th>
-          <th class="num">Collisions</th>
-          <th class="num">L3 Bloat</th>
-          <th>README Badge</th>
+          <th><button data-col="-1">Repository (by stars)</button></th>
+          <th><button data-col="1">Verdict · score</button></th>
+          <th class="num"><button data-col="2">Listing tokens</button></th>
+          <th class="num"><button data-col="3">Largest skill body</button></th>
+          <th class="num"><button data-col="4">Critical / High</button></th>
+          <th class="num"><button data-col="5">Trigger overlaps</button></th>
+          <th>README badge</th>
         </tr>
       </thead>
       <tbody id="rows">
@@ -151,11 +175,21 @@ const html = `<!doctype html>
     </table>
   </div>
 
-  <footer>Generated by <code>skill-gate v${pkgVersion}</code> (offline static ruleset). Scores reflect automated policy checks and may include conservative flags pending manual review.</footer>
+  <footer>Scanned with <code>skill-gate v${raw.version}</code>. Listing tokens are the full size of all skill descriptions in the repo, before any host limit; you can install skills one at a time. Every verdict is for the commit that was current on the scan date.</footer>
 </div>
 <script>
   const q = document.getElementById('q');
   const vf = document.getElementById('vf');
+  const body = document.getElementById('rows');
+  const original = [...body.rows];
+  let sortState = { col: -1, dir: 1 };
+  document.querySelectorAll('th button').forEach(b => b.addEventListener('click', () => {
+    const col = Number(b.dataset.col);
+    sortState = { col, dir: sortState.col === col ? -sortState.dir : -1 };
+    const value = tr => (col < 0 ? -original.indexOf(tr) : Number(tr.cells[col].dataset.v));
+    body.append(...[...original].sort((x, y) => (value(x) - value(y)) * sortState.dir));
+  }));
+  q.value = new URLSearchParams(location.search).get('q') || '';
   const trs = [...document.querySelectorAll('#rows tr')];
   function applyFilter() {
     const term = q.value.trim().toLowerCase();
@@ -168,6 +202,7 @@ const html = `<!doctype html>
   }
   q.addEventListener('input', applyFilter);
   vf.addEventListener('change', applyFilter);
+  applyFilter();
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('.copy-btn');
     if (!btn) return;

@@ -20,3 +20,23 @@ jobs:
       - run: npm run leaderboard
       - name: Leaderboard is up to date with benchmarks/
         run: git diff --exit-code docs/index.html
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Our own skill passes our own Action
+        uses: ./
+        with:
+          path: plugins/skill-gate
+          fail-on: warn
+      - name: The malicious sample is blocked
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          path: fixtures/incoming-pack
+      - name: Check the blocked result
+        env:
+          OUTCOME: ${{ steps.bad.outcome }}
+          VERDICT: ${{ steps.bad.outputs.verdict }}
+        run: test "$OUTCOME" = failure && test "$VERDICT" = BLOCK

@@ -33,7 +33,7 @@ Try it first (10 seconds, no network, nothing installed):
 
 Usage:
   npx @eliot5566/skill-gate <local-path | owner/repo | github URL> [options]
-  npx @eliot5566/skill-gate add <local-path | owner/repo> [--skill <name>] [-g] [--dry-run] [--yes] [--force]
+  npx @eliot5566/skill-gate add <local-path | owner/repo> [--skill <name>] [--agent <name>] [-g] [--dry-run] [--yes] [--force]
   npx @eliot5566/skill-gate diff <before-path> <after-path> [options]
   npx @eliot5566/skill-gate --local-only [options]
   npx @eliot5566/skill-gate demo
@@ -56,7 +56,9 @@ Options:
   --sarif               Output SARIF v2.1.0 for GitHub Security tab
   --badge               Output a Markdown shields.io badge for README.md
   --strict              Exit with code 2 on WARN (useful in CI)
-  --skill <name>        (add) Install specific skill(s) selectively
+  -s, --skill <name>    (add) Install specific skill(s) selectively; repeat it for more (owner/repo@name also works)
+  -a, --agent <name>    (add) Forward --agent to npx skills add; repeat it for more
+  --copy                (add) Forward --copy to npx skills add
   -g, --global          (add) Forward -g to npx skills add
   --dry-run             (add) Scan & preview npx skills add command without executing
   -y, --yes             (add) Proceed on WARN verdict
@@ -80,6 +82,8 @@ function parseArgs(argv) {
     command: 'scan',
     positionals: [],
     selectedSkills: [],
+    agents: [],
+    copy: false,
     localOnly: false,
     fleet: null,
     scope: 'all',
@@ -117,23 +121,35 @@ function parseArgs(argv) {
     else if (a === '--badge') opts.badge = true;
     else if (a === '--strict') opts.strict = true;
     else if (a === '-g' || a === '--global') opts.global = true;
+    else if (a === '--copy') opts.copy = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '-y' || a === '--yes') opts.yes = true;
     else if (a === '--force') opts.force = true;
-    else if (a === '--fleet' || a === '--scope' || a === '--skill') {
+    else if (['--fleet', '--scope', '--skill', '-s', '--agent', '-a'].includes(a)) {
       const value = argv[++i];
       if (value === undefined || value.startsWith('-')) {
-        throw new UsageError(`${a} needs a value, e.g. ${a} ${a === '--scope' ? 'global' : a === '--skill' ? 'my-skill' : './skills'}`);
+        throw new UsageError(`${a} needs a value, e.g. ${a} ${{ '--scope': 'global', '--fleet': './skills', '--agent': 'claude-code', '-a': 'claude-code' }[a] || 'my-skill'}`);
       }
       if (a === '--fleet') opts.fleet = value;
       else if (a === '--scope') {
         if (!['all', 'global', 'project'].includes(value)) throw new UsageError(`--scope must be all, global or project (got "${value}")`);
         opts.scope = value;
-      } else opts.selectedSkills.push(value);
+      } else if (a === '--agent' || a === '-a') opts.agents.push(value);
+      else opts.selectedSkills.push(value);
     } else if (a.startsWith('-') && a !== '-') {
       const guess = suggestOption(a);
       throw new UsageError(`unknown option ${a}${guess ? ` (did you mean ${guess}?)` : ''}. Run with --help to see all options.`);
     } else opts.positionals.push(a);
+  }
+  if (opts.command === 'add') {
+    // Same shorthand as `npx skills add owner/repo@skill-name`.
+    const at = opts.positionals[0]?.match(/^([\w.-]+\/[\w.-]+)@([\w.-]+)$/);
+    if (at && !fs.existsSync(at[0])) {
+      opts.positionals[0] = at[1];
+      opts.selectedSkills.push(at[2]);
+    }
+    // `--skill '*'` means every skill, which is also what an empty selection scans and installs.
+    if (opts.selectedSkills.includes('*')) opts.selectedSkills = [];
   }
   return opts;
 }
@@ -142,7 +158,7 @@ class UsageError extends Error {}
 
 const KNOWN_OPTIONS = [
   '--help', '--version', '--local-only', '--dedup-by-name', '--offline', '--exact', '--json', '--sarif',
-  '--badge', '--strict', '--global', '--dry-run', '--yes', '--force', '--fleet', '--scope', '--skill'
+  '--badge', '--strict', '--global', '--dry-run', '--yes', '--force', '--fleet', '--scope', '--skill', '--agent', '--copy'
 ];
 
 function editDistance(a, b) {
@@ -337,7 +353,9 @@ async function main() {
       const npxArgs = buildSkillsAddArgs({
         source: target,
         selectedSkills: opts.selectedSkills,
+        agents: opts.agents,
         global: opts.global,
+        copy: opts.copy,
         yes: opts.yes
       });
       const cmdPreview = `npx ${npxArgs.join(' ')}`;

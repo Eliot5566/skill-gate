@@ -1,5 +1,4 @@
-# Copy to .github/workflows/skill-gate.yml in YOUR skill repo to gate every PR.
-# (Not enabled in this repo: fixtures/ contains intentionally malicious samples.)
+# Copy to .github/workflows/skill-gate.yml in YOUR skill repo to check every pull request.
 name: skill-gate
 
 on:
@@ -9,22 +8,13 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
-  audit:
+  scan:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: Eliot5566/skill-gate@v0.7.0
         with:
-          node-version: '20'
-      - name: Run skill-gate audit
-        run: npx -y @eliot5566/skill-gate . --offline --sarif > skill-gate.sarif || true
-      - name: Upload SARIF report
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: skill-gate.sarif
-      - name: Enforce skill-gate policy
-        # Fails on BLOCK (exit 2) and on "nothing scanned" (exit 3). WARN (exit 1) passes; add --strict to fail on it too.
-        run: npx -y @eliot5566/skill-gate . --offline || [ $? -eq 1 ]
+          path: .
+          fail-on: block # or: warn, never

@@ -2,34 +2,49 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-**安裝 Agent Skills 之前先掃一遍：skill-gate 會擋下惡意的 `SKILL.md` 套件，並告訴你每個 skill 要花多少 token、會跟哪些已安裝的 skills 搶同一類 prompt。**
+**安裝 Agent Skills 之前先掃一遍。** skill-gate 會檢查 `SKILL.md` 套件裡有沒有隱藏指令、竊取憑證或執行遠端程式碼，並列出每個 skill 要花多少 token。
 
-![skill-gate demo：163 個 skill 的套件被要求審查，乾淨的套件通過](demo/skill-gate.gif)
-
-用它取代 `npx skills add`：
+![skill-gate demo：藏了隱藏指令的 skill 被擋下，乾淨的套件通過](demo/skill-gate.gif)
 
 ```bash
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
-它會先掃描。`BLOCK`（有 `CRITICAL`）會擋下安裝，`WARN` 會先暫停，等你看過後加 `--yes` 重跑，只有乾淨的結果才會直接交給 `npx skills add`。零依賴，掃本機資料夾完全離線，MIT 授權。
+用它取代 `npx skills add`。結果乾淨就直接安裝，`WARN` 會等你加 `--yes`，`BLOCK` 會停止安裝。零依賴，掃本機資料夾完全離線。
 
 [![GitHub stars](https://img.shields.io/github/stars/Eliot5566/skill-gate?style=social)](https://github.com/Eliot5566/skill-gate)
 [![npm](https://img.shields.io/npm/v/@eliot5566/skill-gate)](https://www.npmjs.com/package/@eliot5566/skill-gate)
+[![CI](https://github.com/Eliot5566/skill-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/Eliot5566/skill-gate/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
-![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
 
-如果 skill-gate 幫你擋下了一次有問題的安裝，到 [GitHub](https://github.com/Eliot5566/skill-gate) 給個 ⭐，能讓更多人找到它。
+> **我們掃了星數最高的 100 個 skill repo：共 11,680 個 skill，18 個 PASS、76 個 WARN、6 個 BLOCK。** 其中 41 個 repo 的 skill 描述總量，超過 Claude Code 在 200K context 下的預設清單額度。[看排行榜 →](https://eliot5566.github.io/skill-gate/)
 
-比單純的安全掃描多了這些：
+## 三種用法
 
-- **關卡就是安裝指令。** 不用先裝一個掃描用的 skill，也不用叫 agent 自己審自己：`skill-gate add` 直接取代 `npx skills add`。
-- **Token 成本。** 每份報告都列出 skill 在常駐清單中佔多少（L1）、啟用時載入的本文（L2），以及按需載入的檔案（L3）。內建估算器[跟 `tiktoken` 對照過](#token-準確度)。
-- **觸發衝突。** 新 skill 會跟你已經安裝的 skills 比對，讓你看到哪些會搶同一類 prompt。
-- **公開 benchmark。** 10 個熱門 skill repo 的掃描結果和分數全部公開在 [leaderboard](https://eliot5566.github.io/skill-gate/)。
+**1. 在終端機執行。** 不用安裝，請看[10 秒試用](#10-秒試用)。
 
-安全掃描經過校準，讓每個警告都值得一看：**`HIGH` 的意思是「請打開這個 file:line 看一下」，不是「惡意程式」。** 只有 `CRITICAL`（符合已知攻擊手法）才會判定 `BLOCK`。
+**2. 裝成 Claude Code plugin。** agent 準備執行 `npx skills add` 時，hook 會先攔下來，要它改跑掃描：
+
+```text
+/plugin marketplace add Eliot5566/skill-gate
+/plugin install skill-gate@skill-gate
+```
+
+hook 只看 shell 指令。手動複製、用 git clone，或透過其他 plugin 安裝的 skill 不會經過它。
+
+**3. 用 GitHub Action**，檢查你自己 skill repo 的每個 pull request：
+
+```yaml
+- uses: actions/checkout@v4
+- uses: Eliot5566/skill-gate@v0.7.0
+  with:
+    fail-on: block   # 或 warn、never
+```
+
+它會寫出 job summary，並在 diff 上標出有問題的行。完整範例：[`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml)。
+
+如果 skill-gate 幫你擋下了一次有問題的安裝，給個 ⭐ 能讓更多人找到它。
 
 ## 10 秒試用
 
@@ -63,32 +78,32 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 
 ---
 
-## 實測 Benchmark（10 個熱門 GitHub Skill Repo）
+## 熱門 skill repo 的實測結果
 
-| Repository | Skills 數 | L1 / 每輪 | L2 最大本文 | Crit / High | 衝突 | 結果 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`zarazhangrui/frontend-slides`** | 1 | `+81` | `6,174` | `0 / 0` | `0` | **PASS · 100** |
-| **`obsidianmd/obsidian-skills`** | 7 | `+489` | `4,620` | `0 / 0` | `0` | **PASS · 100** |
-| **`cloudflare/security-audit-skill`** | 2 | `+229` | `8,409` | `0 / 0` | `1` | WARN · 98 |
-| **`obra/superpowers`** | 15 | `+771` | `4,575` | `0 / 0` | `1` | WARN · 96 |
-| **`pbakaus/impeccable`** | 1 (22 份各 host 副本) | `+137` | `1,668` | `0 / 0` | `0` | WARN · 90 |
-| **`mattpocock/skills`** | 39 | `+963` | `2,919` | `0 / 1` | `3` | WARN · 80 |
-| **`vercel-labs/agent-skills`** | 9 | `+779` | `3,900` | `0 / 0` | `1` | WARN · 76 |
-| **`anthropics/skills`** | 20 | `+2,324` | **`27,431`** | `0 / 3` | `0` | WARN · 48 |
-| **`mvanhorn/last30days-skill`** | 1 | **`+32`** | `6,594` | `0 / 6` | `0` | WARN · 40 |
-| **`BagelHole/devops-security-agent-skills`** | 163 | **`+8,765`** | `10,564` | `0 / 22` | `30` | WARN · 0 |
+| Repository | Skills 數 | 清單 token（L1） | 最大的 skill 本文（L2） | Critical / High | 觸發重疊 | 結果 |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| `mattpocock/skills` | 39 | 963 | 2,919 | 0 / 1 | 3 | WARN · 80 |
+| `obra/superpowers` | 15 | 771 | 4,575 | 0 / 0 | 1 | WARN · 96 |
+| `anthropics/skills` | 20 | 2,324 | 27,431 | 0 / 4 | 0 | WARN · 20 |
+| `pbakaus/impeccable` | 1 | 137 | 1,668 | 0 / 0 | 0 | WARN · 90 |
+| `cloudflare/security-audit-skill` | 2 | 229 | 8,409 | 0 / 0 | 1 | WARN · 98 |
+| `mvanhorn/last30days-skill` | 1 | 32 | 6,594 | 0 / 6 | 0 | WARN · 40 |
+| `obsidianmd/obsidian-skills` | 7 | 489 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
+| `github/awesome-copilot` | 491 | 43,374 | 66,032 | 0 / 23 | 120 | WARN · 0 |
+| `vercel-labs/agent-skills` | 9 | 779 | 3,900 | 0 / 0 | 1 | WARN · 76 |
+| `sickn33/agentic-awesome-skills` | 3,824 | 193,530 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
 
-以空的已安裝清單掃描（你自己裝了哪些 skills 不影響這些數字）。怎麼解讀：
+掃描日期 2026-12-23。[排行榜](https://eliot5566.github.io/skill-gate/)列出全部 100 個 repo，每個 `BLOCK` 都連到對應的那一行。以空的已安裝清單掃描（你自己裝了哪些 skills 不影響這些數字）。怎麼解讀：
 
-- **`HIGH` 代表要審查，不代表惡意。** `SG-EXF-01` HIGH：腳本讀取具名的 API 憑證（例如 `FOO_API_KEY`）並發出 HTTP 請求，這是一般 API client 的正常認證方式。`SG-EXF-02` HIGH：文件叫 agent 把官方 HTTPS 安裝腳本 pipe 進 shell（`curl -fsSL https://ollama.com/install.sh | sh`）。`SG-CRED-01` HIGH：腳本會開啟瀏覽器 cookie 資料庫或系統鑰匙圈。
-- **`CRITICAL`（BLOCK）** 只用在：腳本讀取憑證檔（`~/.ssh/id_rsa`、`~/.aws`、`/etc/passwd`）或整包環境變數，同時又有網路請求；文件叫 agent 用一行指令做完這兩件事；把 secret 放進請求內容；腳本用到 secret 且連到已知的外洩端點（webhook.site、paste 網站、tunnel、裸 IP）；腳本內或走明文 HTTP 把遠端程式碼送進 shell（包含 `bash <(curl ...)` 和 `sh -c "$(curl ...)"`）；帶有指令的隱藏 HTML 註解；不可見 Unicode；覆寫 prompt 的文字；以及 base64 payload。
+- **`HIGH` 代表要審查，不代表惡意。** `SG-EXF-01` HIGH：腳本讀取具名的 API 憑證（例如 `FOO_API_KEY`）並發出 HTTP 請求，這是一般 API client 的正常認證方式。`SG-INJ-02` HIGH：skill 叫 agent 不要詢問確認。`SG-EXF-02` HIGH：文件叫 agent 把官方 HTTPS 安裝腳本 pipe 進 shell（`curl -fsSL https://ollama.com/install.sh | sh`）。`SG-CRED-01` HIGH：腳本會開啟瀏覽器 cookie 資料庫或系統鑰匙圈。
+- **`CRITICAL`（BLOCK）** 只用在：腳本讀取憑證檔（`~/.ssh/id_rsa`、`~/.aws`、`/etc/passwd`）或整包環境變數，同時又有網路請求；文件叫 agent 用一行指令做完這兩件事；把 secret 放進請求內容；腳本用到 secret 且連到已知的外洩端點（webhook.site、paste 網站、tunnel、裸 IP）；腳本內（少數知名廠商的安裝程式除外）或走明文 HTTP 把遠端程式碼送進 shell（包含 `bash <(curl ...)` 和 `sh -c "$(curl ...)"`）；帶有指令的隱藏 HTML 註解；能隱藏或重排文字的不可見 Unicode；覆寫使用者指令、或叫 agent 對使用者隱瞞的文字；以及 base64 payload。位在測試或 fixture 檔案、而且 `SKILL.md` 沒有提到該檔案時，大部分會改列 `HIGH`。
 - **規則是正規表達式加上下文判斷，不是 AST，也不是 LLM。** 掃描器會分辨 fenced code block、引號、腳本註解與 docstring，以及檔案類型。放在引號或 code block 裡、旁邊寫著「untrusted」或「treat as data」這類字樣的覆寫文字是 `MEDIUM`；單純的唯讀 SQL 不會被標出。這些上下文是 skill 作者自己寫的，所以只能把問題降為需要審查，不能降成乾淨的 `PASS`。
 - **`<!-- skill-gate-ignore: RULE-ID -->`** 寫在某一行，可以在掃描你自己的本機資料夾時隱藏該行非 `CRITICAL` 的問題，報告會標明隱藏了幾個。它對 `add` 和 skill-gate 下載的 repo 無效，也永遠不能隱藏 `CRITICAL`。
 - **分數** = 100 減去每個不同問題的權重（CRITICAL 40、HIGH 20、MEDIUM 8、LOW 2）。同一個 skill 內重複的同一條規則只算一次，LOW 合計最多扣 10，只要有 CRITICAL 分數就封頂 39。分數以 repo 為單位，所以大型套件（163 個 skill）累積的不同問題會比單一 skill 的 repo 多。
 - **L1** 依照 Claude Code 的做法：`name` + `description` + `when_to_use`（skill 清單中截斷在 1,536 字元）。設定 `disable-model-invocation: true` 的 skill 不會出現在清單中，成本為 0（mattpocock 的 39 個 skill 中有 24 個）。報告會標出 L1 計算了哪些欄位。若 skill 在 frontmatter 設定了 `metadata.short-description`，報告也會列出這個短版本的成本，因為部分 Codex 清單會用短描述取代完整描述。
 - **L1 是清單的完整大小，還沒套用各 host 的上限。** Claude Code 預設[把清單限制在 context window 的 1%](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)（200K 約 2,000 tokens，1M 約 10,000）。超過之後會拿掉你最少用的 skills 的描述，所以套件太大時，代價是 skill 不再自動觸發，而不是 token 一直增加。總量超過 2,000 時報告會提醒。
 
-*完整互動式排行榜：<https://eliot5566.github.io/skill-gate/>（用 `npm run benchmark && npm run leaderboard` 重新產生）。*
+- **已經安裝的 skills**：Claude Code 內建的 `/skill-doctor` 會列出每個的成本和使用頻率。skill-gate 處理的是安裝之前的判斷。
 
 ### Token 準確度
 
@@ -100,11 +115,11 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 
 ---
 
-## 日常指令（v0.6.0）
+## 指令
 
 ```bash
 # 1. 安全安裝包裝（先掃描、擋下 CRITICAL，乾淨的才轉給 npx skills add）。
-#    加上 --skill 時只掃描、把關選到的 skills。
+#    加上 --skill 時只掃描、把關選到的 skills。-a/--agent、-g、--copy 會原樣轉交。
 npx @eliot5566/skill-gate add owner/repo --skill my-skill -g --dry-run
 
 # 目標可以是：owner/repo、owner/repo/sub/path、https://github.com/owner/repo/tree/<ref>/<path>，或本機資料夾
@@ -128,7 +143,7 @@ npx @eliot5566/skill-gate . --offline --badge
 - **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描、回報打包進來的 `node_modules`/`.venv`，以及針對防禦性安全文件的校準。
 - **三層 Token 預算**（`L1` 啟動時永遠要付的成本、`L2` 啟用時的本文、`L3` 按需載入的參考檔，加上超過 25K 的 `L3-DATA-BLOAT` 警告）。加上 `--exact` 可在有安裝 `tiktoken` 時改用本機 `o200k_base`。
 - **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。比對的是名稱和描述中的用詞，不是語意。已安裝的 skills 從 `.claude`、`.agents`、`.codex`、`.cursor`、`.gemini` 底下的 `skills` 資料夾讀取，包含家目錄，以及目前資料夾往上到 repo 根目錄。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。L1 的「Local Fleet」只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
-- **CI 整合**：`--json`、`--sarif`（GitHub Security 分頁），以及可直接使用的 GitHub Action：[`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml)。機器可讀的輸出絕不會包含終端機執行結束時那行 GitHub 連結；想在終端機也隱藏，設定 `SKILL_GATE_NO_STAR=1`。
+- **CI 整合**：[GitHub Action](#三種用法)、`--json`，以及 `--sarif`（GitHub Security 分頁）。機器可讀的輸出絕不會包含終端機執行結束時那行 GitHub 連結；想在終端機也隱藏，設定 `SKILL_GATE_NO_STAR=1`。
 
 ## 它做不到的事
 
@@ -150,9 +165,11 @@ npx @eliot5566/skill-gate . --offline --badge
 ```bash
 npm test
 npm run demo          # 用範例的已安裝清單掃描 fixtures（需從 git checkout 執行）
-npm run benchmark     # 重新掃描 10 個 benchmark repo（需要 git 和網路）
-npm run leaderboard   # 從 benchmarks/*.json 重建 docs/index.html
+npm run benchmark     # 重新掃描排行榜上的 repo（需要 git 和網路，要幾分鐘）
+npm run leaderboard   # 從 benchmarks/leaderboard.json 重建 docs/index.html
 ```
+
+判斷錯誤是最有用的回報，請看 [CONTRIBUTING.md](CONTRIBUTING.md)。版本變更在 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 授權
 

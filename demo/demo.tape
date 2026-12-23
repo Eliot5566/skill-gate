@@ -13,18 +13,18 @@ Set TypingSpeed 40ms
 Set Padding 20
 
 Hide
-Type `export SG_HOME=$PWD SKILL_GATE_NO_STAR=1 && alias skill-gate='node "$SG_HOME/bin/skill-gate.mjs"' && cd $(mktemp -d) && git clone -q --depth 1 https://github.com/BagelHole/devops-security-agent-skills && git clone -q --depth 1 https://github.com/obsidianmd/obsidian-skills && clear`
+Type `export SG_HOME=$PWD SKILL_GATE_NO_STAR=1 && alias skill-gate='node "$SG_HOME/bin/skill-gate.mjs"' && cd $(mktemp -d) && git clone -q --depth 1 https://github.com/obsidianmd/obsidian-skills && clear`
 Enter
-Sleep 10s
+Sleep 6s
 Show
 
-# 1) A 163-skill pack: verdict, always-on token tax, collisions, gate decision
-Type "skill-gate add ./devops-security-agent-skills -g --dry-run | grep -E 'VERDICT|L1 Always|HIGH   0\.5|GATE'"
+# 1) Three built-in samples: PASS, WARN and a malicious skill that is blocked
+Type "skill-gate demo | head -24"
 Sleep 300ms
 Enter
 Sleep 6s
 
-# 2) A clean pack passes and is forwarded to npx skills add
+# 2) A real clean pack passes and is forwarded to npx skills add
 Type "clear && skill-gate add ./obsidian-skills -g --dry-run | grep -E 'VERDICT|L1 Always|GATE|DRY-RUN'"
 Sleep 300ms
 Enter

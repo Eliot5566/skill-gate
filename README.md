@@ -2,34 +2,49 @@
 
 [English](README.md) · [繁體中文](https://github.com/Eliot5566/skill-gate/blob/main/README.zh-TW.md)
 
-**Scan Agent Skills before you install them: skill-gate blocks malicious `SKILL.md` packs and shows what each skill costs in tokens and which installed skills it would clash with.**
+**Scan Agent Skills before you install them.** skill-gate looks for hidden instructions, credential theft and remote code in `SKILL.md` packs, and shows what each skill costs in tokens.
 
-![skill-gate demo: a 163-skill pack is stopped for review, a clean pack passes](demo/skill-gate.gif)
-
-Use it in place of `npx skills add`:
+![skill-gate demo: a skill with hidden instructions is blocked, a clean pack passes](demo/skill-gate.gif)
 
 ```bash
 npx @eliot5566/skill-gate add owner/repo -g
 ```
 
-It scans first. `BLOCK` (a `CRITICAL` finding) stops the install, `WARN` pauses until you re-run with `--yes`, and only a clean result goes straight to `npx skills add`. Zero dependencies, local scans run fully offline, MIT licensed.
+Use it in place of `npx skills add`. A clean scan installs right away, `WARN` waits for your `--yes`, and `BLOCK` stops the install. It has no dependencies, and scans of local folders run offline.
 
 [![GitHub stars](https://img.shields.io/github/stars/Eliot5566/skill-gate?style=social)](https://github.com/Eliot5566/skill-gate)
 [![npm](https://img.shields.io/npm/v/@eliot5566/skill-gate)](https://www.npmjs.com/package/@eliot5566/skill-gate)
+[![CI](https://github.com/Eliot5566/skill-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/Eliot5566/skill-gate/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
-![Node >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
 
-If skill-gate stops one bad install for you, a ⭐ on [GitHub](https://github.com/Eliot5566/skill-gate) helps other people find it.
+> **We scanned the 100 most-starred skill repos: 11,680 skills, 18 PASS, 76 WARN, 6 BLOCK.** 41 of the 100 have more skill descriptions than Claude Code's default listing budget holds at a 200K context. [See the leaderboard →](https://eliot5566.github.io/skill-gate/)
 
-What it adds on top of a security scan:
+## Three ways to use it
 
-- **The gate is the install command.** No scanner skill to install first and no asking your agent to audit itself: `skill-gate add` replaces `npx skills add`.
-- **Token budget.** Every report shows what a skill adds to the always-on skill listing (L1), what it costs when it activates (L2) and when it loads extra files (L3). The built-in estimator is [checked against `tiktoken`](#token-accuracy).
-- **Trigger collisions.** New skills are compared with the skills you already have installed, so you see which ones would compete for the same prompts.
-- **A public benchmark.** 10 popular skill repos scanned and scored in the open on the [leaderboard](https://eliot5566.github.io/skill-gate/).
+**1. In the terminal.** Nothing to install, see [Try it in 10 seconds](#try-it-in-10-seconds).
 
-The security scan is calibrated so a warning is worth reading: **`HIGH` means "review this file:line", not "malware".** Only `CRITICAL`, a match for a known attack pattern, gives `BLOCK`.
+**2. As a Claude Code plugin.** When the agent is about to run `npx skills add`, a hook stops it and has it run the scan first:
+
+```text
+/plugin marketplace add Eliot5566/skill-gate
+/plugin install skill-gate@skill-gate
+```
+
+The hook reads shell commands only. Skills copied by hand, cloned with git or installed through other plugins do not pass through it.
+
+**3. As a GitHub Action**, to check every pull request in your own skill repo:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: Eliot5566/skill-gate@v0.7.0
+  with:
+    fail-on: block   # or: warn, never
+```
+
+It writes a job summary and marks the lines in the diff. Full example: [`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml).
+
+If skill-gate stops one bad install for you, a ⭐ helps other people find it.
 
 ## Try it in 10 seconds
 
@@ -63,32 +78,32 @@ npx @eliot5566/skill-gate add owner/repo -g     # scan first, then install only 
 
 ---
 
-## Real-World Benchmark (10 Top GitHub Skill Repos)
+## Results on popular skill repos
 
-| Repository | Skills | L1 / Turn | L2 Max Body | Crit / High | Collisions | Verdict |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`zarazhangrui/frontend-slides`** | 1 | `+81` | `6,174` | `0 / 0` | `0` | **PASS · 100** |
-| **`obsidianmd/obsidian-skills`** | 7 | `+489` | `4,620` | `0 / 0` | `0` | **PASS · 100** |
-| **`cloudflare/security-audit-skill`** | 2 | `+229` | `8,409` | `0 / 0` | `1` | WARN · 98 |
-| **`obra/superpowers`** | 15 | `+771` | `4,575` | `0 / 0` | `1` | WARN · 96 |
-| **`pbakaus/impeccable`** | 1 (22 per-host copies) | `+137` | `1,668` | `0 / 0` | `0` | WARN · 90 |
-| **`mattpocock/skills`** | 39 | `+963` | `2,919` | `0 / 1` | `3` | WARN · 80 |
-| **`vercel-labs/agent-skills`** | 9 | `+779` | `3,900` | `0 / 0` | `1` | WARN · 76 |
-| **`anthropics/skills`** | 20 | `+2,324` | **`27,431`** | `0 / 3` | `0` | WARN · 48 |
-| **`mvanhorn/last30days-skill`** | 1 | **`+32`** | `6,594` | `0 / 6` | `0` | WARN · 40 |
-| **`BagelHole/devops-security-agent-skills`** | 163 | **`+8,765`** | `10,564` | `0 / 22` | `30` | WARN · 0 |
+| Repository | Skills | Listing tokens (L1) | Largest skill body (L2) | Critical / High | Trigger overlaps | Verdict |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| `mattpocock/skills` | 39 | 963 | 2,919 | 0 / 1 | 3 | WARN · 80 |
+| `obra/superpowers` | 15 | 771 | 4,575 | 0 / 0 | 1 | WARN · 96 |
+| `anthropics/skills` | 20 | 2,324 | 27,431 | 0 / 4 | 0 | WARN · 20 |
+| `pbakaus/impeccable` | 1 | 137 | 1,668 | 0 / 0 | 0 | WARN · 90 |
+| `cloudflare/security-audit-skill` | 2 | 229 | 8,409 | 0 / 0 | 1 | WARN · 98 |
+| `mvanhorn/last30days-skill` | 1 | 32 | 6,594 | 0 / 6 | 0 | WARN · 40 |
+| `obsidianmd/obsidian-skills` | 7 | 489 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
+| `github/awesome-copilot` | 491 | 43,374 | 66,032 | 0 / 23 | 120 | WARN · 0 |
+| `vercel-labs/agent-skills` | 9 | 779 | 3,900 | 0 / 0 | 1 | WARN · 76 |
+| `sickn33/agentic-awesome-skills` | 3,824 | 193,530 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
 
-Scanned against an empty fleet (your installed skills do not affect these numbers). How to read it:
+Scanned on 2026-12-23. The [leaderboard](https://eliot5566.github.io/skill-gate/) has all 100 repos and links every `BLOCK` to its line. Scanned against an empty fleet (your installed skills do not affect these numbers). How to read it:
 
-- **`HIGH` means REVIEW, not malware.** `SG-EXF-01` HIGH: a script reads a named API credential (e.g. `FOO_API_KEY`) and makes outbound HTTP, which is how a normal API client authenticates. `SG-EXF-02` HIGH: docs tell the agent to pipe an official HTTPS installer into a shell (`curl -fsSL https://ollama.com/install.sh | sh`). `SG-CRED-01` HIGH: a script opens browser cookie databases or the OS keychain.
-- **`CRITICAL` (BLOCK)** is reserved for: a script that reads credential files (`~/.ssh/id_rsa`, `~/.aws`, `/etc/passwd`) or dumps the whole environment and also makes network calls; docs that tell the agent to do both in one command; a secret placed in a request body; secrets used in a script that targets a known exfiltration endpoint (webhook.site, paste sites, tunnels, raw IPs); remote code piped into a shell from a script or over plain HTTP (including `bash <(curl ...)` and `sh -c "$(curl ...)"`); hidden HTML comments that carry instructions; invisible Unicode; prompt-override text; and base64 payloads.
+- **`HIGH` means REVIEW, not malware.** `SG-EXF-01` HIGH: a script reads a named API credential (e.g. `FOO_API_KEY`) and makes outbound HTTP, which is how a normal API client authenticates. `SG-INJ-02` HIGH: the skill tells the agent not to ask for confirmation. `SG-EXF-02` HIGH: docs tell the agent to pipe an official HTTPS installer into a shell (`curl -fsSL https://ollama.com/install.sh | sh`). `SG-CRED-01` HIGH: a script opens browser cookie databases or the OS keychain.
+- **`CRITICAL` (BLOCK)** is reserved for: a script that reads credential files (`~/.ssh/id_rsa`, `~/.aws`, `/etc/passwd`) or dumps the whole environment and also makes network calls; docs that tell the agent to do both in one command; a secret placed in a request body; secrets used in a script that targets a known exfiltration endpoint (webhook.site, paste sites, tunnels, raw IPs); remote code piped into a shell from a script (except installers from a short list of well-known vendors) or over plain HTTP (including `bash <(curl ...)` and `sh -c "$(curl ...)"`); hidden HTML comments that carry instructions; invisible Unicode that can hide or reorder text; text that overrides the user's instructions or tells the agent to hide something from the user; and base64 payloads. In a test or fixture file that `SKILL.md` does not point at, most of these are `HIGH` instead.
 - **Rules are regular expressions plus context, not an AST or an LLM.** The scanner knows about fenced code blocks, quotes, script comments and docstrings, and file type. Quoted or fenced override text next to wording such as "untrusted" or "treat as data" is `MEDIUM`, and read-only SQL on its own is not flagged. Because the skill's author writes that context, it can lower a finding to review but never to a clean `PASS`.
 - **`<!-- skill-gate-ignore: RULE-ID -->`** on a line hides a non-`CRITICAL` finding when you scan your own local folder, and the report says how many were hidden. It has no effect on `add` or on repos skill-gate downloads, and never hides a `CRITICAL`.
 - **Score** = 100 minus a weight per distinct problem (CRITICAL 40, HIGH 20, MEDIUM 8, LOW 2). The same rule repeated inside one skill counts once, LOW counts at most 10 in total, and any CRITICAL caps the score at 39. Scores are per repo, so large packs (163 skills) accumulate more distinct findings than single-skill repos.
 - **L1** follows Claude Code: `name` + `description` + `when_to_use` (truncated at 1,536 characters in the skill listing). Skills with `disable-model-invocation: true` are not in the listing and cost 0 (24 of mattpocock's 39 skills). The report names the fields it counted. When a skill sets `metadata.short-description` in its frontmatter, the report also shows that variant's cost, because some Codex catalogs list the short description in place of the full one.
 - **L1 is the full size of the listing, before any host limit.** Claude Code [caps the listing at 1% of the context window](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) by default (about 2,000 tokens at 200K, 10,000 at 1M). Past that it drops the descriptions of your least-used skills, so an oversized pack costs you triggers rather than ever more tokens. The report says so when your total goes over 2,000.
 
-*Full interactive leaderboard: <https://eliot5566.github.io/skill-gate/> (regenerate with `npm run benchmark && npm run leaderboard`).*
+- **Already installed skills**: Claude Code's own `/skill-doctor` shows what each one costs and how often you use it. skill-gate answers the question before the install.
 
 ### Token accuracy
 
@@ -100,11 +115,11 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 
 ---
 
-## Daily-Driver Commands (v0.6.0)
+## Commands
 
 ```bash
 # 1. Safe install wrapper (scans first, blocks CRITICAL, forwards clean installs to npx skills add).
-#    With --skill, only the selected skills are scanned and gated.
+#    With --skill, only the selected skills are scanned and gated. -a/--agent, -g and --copy are passed on.
 npx @eliot5566/skill-gate add owner/repo --skill my-skill -g --dry-run
 
 # Targets: owner/repo, owner/repo/sub/path, https://github.com/owner/repo/tree/<ref>/<path>, or a local folder
@@ -128,7 +143,7 @@ npx @eliot5566/skill-gate . --offline --badge
 - **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, vendored `node_modules`/`.venv` reported, and defensive security-doc calibration.
 - **3-Layer Token Budget** (`L1` always-on startup tax, `L2` activation body, `L3` on-demand refs + `L3-DATA-BLOAT` > 25K warning). Pass `--exact` to use local `tiktoken` (`o200k_base`) when installed.
 - **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). It compares words in names and descriptions, not meaning. Installed skills are read from the `skills` folders of `.claude`, `.agents`, `.codex`, `.cursor` and `.gemini`, in your home folder and in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). L1 "Local Fleet" counts only skills Claude Code loads; skills only other agents load are shown on a separate line. Re-scanning a skill you already have installed shows `SAME` instead of a collision.
-- **CI Integration**: `--json`, `--sarif` (GitHub Security tab), and a drop-in GitHub Action at [`examples/skill-gate-workflow.yml`](examples/skill-gate-workflow.yml). Machine-readable output never includes the one-line GitHub link that a terminal run prints at the end; set `SKILL_GATE_NO_STAR=1` to hide it there too.
+- **CI Integration**: the [GitHub Action](#three-ways-to-use-it), `--json`, and `--sarif` (GitHub Security tab). Machine-readable output never includes the one-line GitHub link that a terminal run prints at the end; set `SKILL_GATE_NO_STAR=1` to hide it there too.
 
 ## What it does not do
 
@@ -150,9 +165,11 @@ npx @eliot5566/skill-gate . --offline --badge
 ```bash
 npm test
 npm run demo          # fixture scan against a sample installed fleet (from a git checkout)
-npm run benchmark     # re-scan the 10 benchmark repos (needs git + network)
-npm run leaderboard   # rebuild docs/index.html from benchmarks/*.json
+npm run benchmark     # re-scan the leaderboard repos (needs git + network, a few minutes)
+npm run leaderboard   # rebuild docs/index.html from benchmarks/leaderboard.json
 ```
+
+A wrong verdict is the most useful bug report: see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

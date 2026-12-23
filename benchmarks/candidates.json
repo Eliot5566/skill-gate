@@ -1,0 +1,482 @@
+[
+ {
+  "repo": "morluto/rea",
+  "stars": 508152
+ },
+ {
+  "repo": "mattpocock/skills",
+  "stars": 355642
+ },
+ {
+  "repo": "obra/superpowers",
+  "stars": 342498
+ },
+ {
+  "repo": "affaan-m/ECC",
+  "stars": 327024
+ },
+ {
+  "repo": "multica-ai/andrej-karpathy-skills",
+  "stars": 242736
+ },
+ {
+  "repo": "DietrichGebert/ponytail",
+  "stars": 218453
+ },
+ {
+  "repo": "anthropics/skills",
+  "stars": 211028
+ },
+ {
+  "repo": "Graphify-Labs/graphify",
+  "stars": 164119
+ },
+ {
+  "repo": "Shubhamsaboo/awesome-llm-apps",
+  "stars": 148975
+ },
+ {
+  "repo": "garrytan/gstack",
+  "stars": 145464
+ },
+ {
+  "repo": "Leonxlnx/taste-skill",
+  "stars": 132566
+ },
+ {
+  "repo": "pbakaus/impeccable",
+  "stars": 129848
+ },
+ {
+  "repo": "JuliusBrussee/caveman",
+  "stars": 128317
+ },
+ {
+  "repo": "addyosmani/agent-skills",
+  "stars": 126328
+ },
+ {
+  "repo": "thedotmack/claude-mem",
+  "stars": 123888
+ },
+ {
+  "repo": "paperclipai/paperclip",
+  "stars": 123804
+ },
+ {
+  "repo": "tt-a1i/archify",
+  "stars": 113473
+ },
+ {
+  "repo": "nexu-io/open-design",
+  "stars": 113154
+ },
+ {
+  "repo": "heygen-com/hyperframes",
+  "stars": 112383
+ },
+ {
+  "repo": "KnowifyLab/Understand-Anything",
+  "stars": 97419
+ },
+ {
+  "repo": "career-ops-hq/career-ops",
+  "stars": 90151
+ },
+ {
+  "repo": "cloudflare/security-audit-skill",
+  "stars": 89707
+ },
+ {
+  "repo": "mvanhorn/last30days-skill",
+  "stars": 86898
+ },
+ {
+  "repo": "blader/humanizer",
+  "stars": 83672
+ },
+ {
+  "repo": "cathrynlavery/diagram-design",
+  "stars": 83663
+ },
+ {
+  "repo": "ComposioHQ/awesome-claude-skills",
+  "stars": 82100
+ },
+ {
+  "repo": "shanraisshan/claude-code-best-practice",
+  "stars": 75249
+ },
+ {
+  "repo": "Nutlope/hallmark",
+  "stars": 72177
+ },
+ {
+  "repo": "code-yeongyu/oh-my-openagent",
+  "stars": 71629
+ },
+ {
+  "repo": "coreyhaines31/marketingskills",
+  "stars": 67891
+ },
+ {
+  "repo": "emilkowalski/skills",
+  "stars": 67499
+ },
+ {
+  "repo": "ayghri/i-have-adhd",
+  "stars": 67493
+ },
+ {
+  "repo": "Imbad0202/academic-research-skills",
+  "stars": 61535
+ },
+ {
+  "repo": "K-Dense-AI/scientific-agent-skills",
+  "stars": 61425
+ },
+ {
+  "repo": "hesreallyhim/awesome-claude-code",
+  "stars": 60570
+ },
+ {
+  "repo": "alibaba/open-code-review",
+  "stars": 60109
+ },
+ {
+  "repo": "obsidianmd/obsidian-skills",
+  "stars": 59675
+ },
+ {
+  "repo": "Yuan1z0825/nature-skills",
+  "stars": 57977
+ },
+ {
+  "repo": "CherryHQ/cherry-studio",
+  "stars": 54724
+ },
+ {
+  "repo": "VoltAgent/awesome-openclaw-skills",
+  "stars": 54404
+ },
+ {
+  "repo": "sickn33/agentic-awesome-skills",
+  "stars": 54329
+ },
+ {
+  "repo": "LibreChat-AI/LibreChat",
+  "stars": 48503
+ },
+ {
+  "repo": "zhayujie/CowAgent",
+  "stars": 48466
+ },
+ {
+  "repo": "reactive-resume/reactive-resume",
+  "stars": 46821
+ },
+ {
+  "repo": "zhaoxuya520/reverse-skill",
+  "stars": 46723
+ },
+ {
+  "repo": "vercel-labs/skills",
+  "stars": 44739
+ },
+ {
+  "repo": "Donchitos/Claude-Code-Game-Studios",
+  "stars": 44104
+ },
+ {
+  "repo": "wshobson/agents",
+  "stars": 44049
+ },
+ {
+  "repo": "volcengine/OpenViking",
+  "stars": 43988
+ },
+ {
+  "repo": "github/awesome-copilot",
+  "stars": 42373
+ },
+ {
+  "repo": "alchaincyf/nuwa-skill",
+  "stars": 41032
+ },
+ {
+  "repo": "virgiliojr94/book-to-skill",
+  "stars": 40749
+ },
+ {
+  "repo": "elementalsouls/Claude-BugHunter",
+  "stars": 40460
+ },
+ {
+  "repo": "langfuse/langfuse",
+  "stars": 38955
+ },
+ {
+  "repo": "VoltAgent/claude-code-skills",
+  "stars": 38499
+ },
+ {
+  "repo": "mukul975/Anthropic-Cybersecurity-Skills",
+  "stars": 38021
+ },
+ {
+  "repo": "AgriciDaniel/claude-seo",
+  "stars": 36636
+ },
+ {
+  "repo": "vercel-labs/agent-skills",
+  "stars": 36250
+ },
+ {
+  "repo": "davila7/claude-code-templates",
+  "stars": 35185
+ },
+ {
+  "repo": "zarazhangrui/frontend-slides",
+  "stars": 34985
+ },
+ {
+  "repo": "topoteretes/cognee",
+  "stars": 34142
+ },
+ {
+  "repo": "heydamir/unslop",
+  "stars": 33063
+ },
+ {
+  "repo": "googleworkspace/cli",
+  "stars": 32888
+ },
+ {
+  "repo": "wheresryan22/anatomy",
+  "stars": 32721
+ },
+ {
+  "repo": "alchaincyf/huashu-design",
+  "stars": 32714
+ },
+ {
+  "repo": "lemomo-ai/lemo-opuscar",
+  "stars": 32223
+ },
+ {
+  "repo": "op7418/guizang-ppt-skill",
+  "stars": 31649
+ },
+ {
+  "repo": "TencentCloud/TencentDB-Agent-Memory",
+  "stars": 31630
+ },
+ {
+  "repo": "alirezarezvani/claude-skills",
+  "stars": 31559
+ },
+ {
+  "repo": "QwenLM/qwen-code",
+  "stars": 31534
+ },
+ {
+  "repo": "nanocoai/nanoclaw",
+  "stars": 31344
+ },
+ {
+  "repo": "yikart/AiToEarn",
+  "stars": 30930
+ },
+ {
+  "repo": "openai/skills",
+  "stars": 30721
+ },
+ {
+  "repo": "citrolabs/ego-lite",
+  "stars": 29388
+ },
+ {
+  "repo": "phuryn/pm-skills",
+  "stars": 28917
+ },
+ {
+  "repo": "OthmanAdi/planning-with-files",
+  "stars": 28740
+ },
+ {
+  "repo": "JimLiu/baoyu-skills",
+  "stars": 28645
+ },
+ {
+  "repo": "Vincentwei1021/video-shotcraft",
+  "stars": 28508
+ },
+ {
+  "repo": "agentskills/agentskills",
+  "stars": 28368
+ },
+ {
+  "repo": "google/elephant-goldfish-model",
+  "stars": 28009
+ },
+ {
+  "repo": "titanwings/distilly",
+  "stars": 27315
+ },
+ {
+  "repo": "google/skills",
+  "stars": 26836
+ },
+ {
+  "repo": "pascalorg/editor",
+  "stars": 26756
+ },
+ {
+  "repo": "op7418/Humanizer-zh",
+  "stars": 25435
+ },
+ {
+  "repo": "latent-spaces/brag",
+  "stars": 24732
+ },
+ {
+  "repo": "KKKKhazix/khazix-skills",
+  "stars": 24494
+ },
+ {
+  "repo": "liyupi/ai-guide",
+  "stars": 23153
+ },
+ {
+  "repo": "eclipse-theia/theia",
+  "stars": 21852
+ },
+ {
+  "repo": "janestreet/agent_skills",
+  "stars": 21331
+ },
+ {
+  "repo": "wanshuiyin/Auto-claude-code-research-in-sleep",
+  "stars": 21218
+ },
+ {
+  "repo": "JuneYaooo/rea-video",
+  "stars": 21177
+ },
+ {
+  "repo": "kortix-ai/CompanyOS",
+  "stars": 20949
+ },
+ {
+  "repo": "nexu-io/openmotion",
+  "stars": 20701
+ },
+ {
+  "repo": "teng-lin/notebooklm-py",
+  "stars": 20640
+ },
+ {
+  "repo": "greensock/gsap-skills",
+  "stars": 20336
+ },
+ {
+  "repo": "microsoft/SkillOpt",
+  "stars": 20250
+ },
+ {
+  "repo": "tanweai/pua",
+  "stars": 20022
+ },
+ {
+  "repo": "google-labs-code/stitch-skills",
+  "stars": 18777
+ },
+ {
+  "repo": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+  "stars": 18568
+ },
+ {
+  "repo": "kajisho5/ffmpeg-skill",
+  "stars": 18561
+ },
+ {
+  "repo": "larksuite/cli",
+  "stars": 18471
+ },
+ {
+  "repo": "erkamyaman/rust-anything",
+  "stars": 18091
+ },
+ {
+  "repo": "dreammis/social-auto-upload",
+  "stars": 17724
+ },
+ {
+  "repo": "composio-community/awesome-codex-skills",
+  "stars": 17657
+ },
+ {
+  "repo": "gamedev-skills/awesome-gamedev-agent-skills",
+  "stars": 17445
+ },
+ {
+  "repo": "nidhinjs/prompt-master",
+  "stars": 17368
+ },
+ {
+  "repo": "AgriciDaniel/claude-obsidian",
+  "stars": 17290
+ },
+ {
+  "repo": "kubesphere/kubesphere",
+  "stars": 17115
+ },
+ {
+  "repo": "wasp-lang/open-saas",
+  "stars": 16639
+ },
+ {
+  "repo": "alibaba/zvec",
+  "stars": 16365
+ },
+ {
+  "repo": "travisvn/awesome-claude-skills",
+  "stars": 16174
+ },
+ {
+  "repo": "eigent-ai/eigent",
+  "stars": 16061
+ },
+ {
+  "repo": "Imbad0202/academic-research-skills-codex",
+  "stars": 16034
+ },
+ {
+  "repo": "NanmiCoder/cc-haha",
+  "stars": 15913
+ },
+ {
+  "repo": "genspark-ai/genoffice",
+  "stars": 15726
+ },
+ {
+  "repo": "yusufkaraaslan/Skill_Seekers",
+  "stars": 15542
+ },
+ {
+  "repo": "Orchestra-Research/AI-Research-SKILLs",
+  "stars": 15396
+ },
+ {
+  "repo": "krillinai/OpenCreator",
+  "stars": 15170
+ },
+ {
+  "repo": "RinDig/icm-architect",
+  "stars": 14782
+ },
+ {
+  "repo": "NevaMind-AI/memU",
+  "stars": 14684
+ }
+]

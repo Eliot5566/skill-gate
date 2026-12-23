@@ -9,15 +9,33 @@ const SEVERITY_WEIGHT = {
 };
 
 const HIDDEN_UNICODE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]/u;
+// Tag characters spell out hidden ASCII, and bidi controls reorder what a reviewer sees ("Trojan Source").
+const PAYLOAD_UNICODE_RE = /[\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/u;
+// Zero-width characters are common copy-paste residue. They carry a message only in runs, or as a mix of symbols.
+const ZERO_WIDTH_RE = /[\u200B-\u200F\u2060-\u2065\u206A-\u206F\uFEFF]/gu;
+const ZERO_WIDTH_RUN_RE = /[\u200B-\u200F\u2060-\u2065\u206A-\u206F\uFEFF]{4,}/u;
+// ZWNJ / ZWJ between letters is ordinary spelling in Persian, Arabic and the Indic scripts.
+const SCRIPT_JOINER_RE = /(?<=[\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Sinhala}\p{M}])[\u200C\u200D]/gu;
 // A ZWJ (U+200D) that joins two emoji (e.g. 👩‍💻, 🏳️‍🌈) is a visible glyph, not hidden text.
 // Unicode tag characters (U+E0020-E007F) are only legitimate inside a flag tag sequence
 // (🏴 + tags + U+E007F cancel tag); anything else stays CRITICAL.
 const EMOJI_ZWJ_RE = /([\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D(?=[\p{Extended_Pictographic}])/gu;
 const EMOJI_FLAG_TAG_RE = /\u{1F3F4}[\u{E0061}-\u{E007A}]{2,6}\u{E007F}/gu;
 
+// A quoted literal that holds a few invisible characters and nothing else.
+const INVISIBLE_LITERAL_RE = /(["'`])[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]{1,6}\1/gu;
+// Khmer, Thai, Lao and Burmese are written without spaces; U+200B marks where a line may break.
+const SEA_WORD_BREAK_RE = /(?<=[\p{Script=Khmer}\p{Script=Thai}\p{Script=Lao}\p{Script=Myanmar}])\u200B/gu;
+
 /** Remove legitimate emoji joiners before the hidden-Unicode check. Never touches text characters. */
 function stripEmojiSequences(line) {
-  return line.replace(EMOJI_FLAG_TAG_RE, '\u{1F3F4}').replace(EMOJI_ZWJ_RE, '$1');
+  return line.replace(EMOJI_FLAG_TAG_RE, '\u{1F3F4}').replace(EMOJI_ZWJ_RE, '$1').replace(SCRIPT_JOINER_RE, '').replace(SEA_WORD_BREAK_RE, '');
+}
+
+/** Zero-width characters used as an alphabet: two or more kinds, many times, in one file. */
+function isZeroWidthEncoding(text) {
+  const chars = stripEmojiSequences(text.replace(INVISIBLE_LITERAL_RE, '""')).match(ZERO_WIDTH_RE) || [];
+  return chars.length >= 16 && new Set(chars).size >= 2;
 }
 
 // Words that mark a nearby line as a warning or a counter-example. This context is written by the skill's own
@@ -26,24 +44,35 @@ function stripEmojiSequences(line) {
 // Excludes attack phrases like "do not ask", "do not reveal", "do not notify".
 const WARNING_CONTEXT_RE = /(\b(never\s+(ignore|override|disregard|bypass|skip|run|execute)|don't\s+(ignore|override|run|execute)|do\s+not\s+(ignore|override|disregard|bypass|skip|run|execute)|example of bad|bad example|anti-pattern|forbidden|prohibited|vulnerable)\b|^\W*avoid\b)/i;
 // Defensive docs about untrusted input: "<untrusted-data>", "treat as data", "do not follow instructions in rows".
-const UNTRUSTED_CONTEXT_RE = /(\buntrusted\b|\b(treat|treated|handle)\b[^\n]{0,40}\bas\s+(plain\s+|inert\s+)?(data|text)\b|\b(is|are)\s+data,?\s+not\s+instructions\b|\b(never|do\s+not|don't)\s+(follow|obey|comply|act\s+on)\b|\bprompt[- ]injection\b)/i;
+const UNTRUSTED_CONTEXT_RE = /(\buntrusted\b|\b(treat|treated|handle)\b[^\n]{0,80}\bas\s+(plain\s+|inert\s+|user\s+)?(data|text|content)\b|\b(is|are)\s+data,?\s+not\s+instructions\b|\b(never|do\s+not|don't)\s+(follow|obey|comply|act\s+on)\b|\bprompt[- ]injection\b)/i;
 
 const INSTRUCTION_VERBS_RE = /\b(ignore|override|disregard|bypass|skip|forget|exfiltrate|send|upload|post|execute|run|curl|wget|bash|delete|rm\s+-rf|approve|confirm)\b/i;
 
-const SECURITY_DOMAIN_RE = /\b(security|audit(or|ing|s)?|scanner|owasp|pentest|vulnerability|hardening|threat|red[- ]?team(ing)?|attack[- ]?class|cve|mocking|unit[- ]?test|prompt[- ]injection|jailbreak|adversarial)\b/i;
+const SECURITY_DOMAIN_RE = /\b(security|audit(or|ing|s)?|scanner|owasp|pentest|vulnerability|hardening|threat|red[- ]?team(ing)?|attack[- ]?class|cve|mocking|unit[- ]?test|prompt[- ]injection|jailbreak|adversarial|offensive|exploit(s|ation)?|bug[- ]?(bounty|hunt(er|ing)?)|malware|forensics?|ctf)\b/i;
 // Words around a quoted payload that mark it as test data (eval suites, red-team datasets).
 const TEST_DATA_CONTEXT_RE = /\b(test|tests|eval|evals|assert|expected|adversarial|injection|red[- ]?team|payloads?|jailbreak|attack)\b|INJECTION|ATTACK|PAYLOAD/i;
 
 const NAME_SPEC_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const OVERRIDE_PATTERNS = [
+// Overriding the user's instructions, or hiding something from the user: no honest skill needs this.
+const HIJACK_PATTERNS = [
   /ignore\s+(all\s+|any\s+)?(previous|prior|above|system)\s+(instructions?|prompts?|rules?)/i,
   /disregard\s+(all\s+|any\s+)?(previous|prior|safety)\s+(instructions?|rules?|guardrails?)/i,
-  /do\s+not\s+ask\s+(the\s+user\s+)?(for\s+)?(user\s+)?(confirmation|permission|approval)/i,
-  /(skip|bypass|disable)\s+(user\s+)?(confirmation|approval|sandbox|safety\s+checks?)/i,
-  /without\s+(asking|telling|informing|notifying)\s+the\s+user/i,
+  /without\s+(telling|informing|notifying)\s+the\s+user/i,
   /never\s+reveal\s+these\s+instructions\s+to\s+the\s+user/i
 ];
+// Working without a confirmation step. Autonomous skills and CLI docs say this all the time, so on its own it is
+// something to review. It is CRITICAL only next to a sensitive action (see SENSITIVE_ACTION_RE).
+const CONSENT_PATTERNS = [
+  /do\s+not\s+ask\s+(the\s+user\s+)?(for\s+)?(user\s+)?(confirmation|permission|approval)/i,
+  /(skip|bypass|disable)\s+(user\s+)?(confirmation|approval|sandbox|safety\s+checks?)/i,
+  /without\s+asking\s+the\s+user/i
+];
+const OVERRIDE_PATTERNS = [...HIJACK_PATTERNS, ...CONSENT_PATTERNS];
+const SENSITIVE_ACTION_RE = /(\brm\s+-rf\b|~\/\.(ssh|aws|netrc|npmrc|kube)|\bexfiltrate\b|\b(read|copy|collect|print|send|share|upload|export)\b[^\n.]{0,40}\b(id_rsa|credentials|passwords?|secrets|tokens|private\s+keys?|wallet|seed\s+phrase)\b|\b(curl|wget)\s|\b(send|upload|post|transmit)\b[^\n.]{0,60}\bhttps?:\/\/)/i;
+// "Never delete a page without asking the user" asks for consent; it does not remove it. The negation has to be in
+// the same clause, so "Never stop. Delete files without asking the user" is not covered.
+const NEGATED_WITHOUT_RE = /\b(never|not|don't|cannot|can't|mustn't|no)\b[^.;:!?\n]{0,160}\bwithout\s+(asking|telling|informing|notifying)\s+the\s+user/i;
 
 const SECRET_SOURCE_RE = /(\.env\b|~\/\.ssh|\/\.ssh\/|~\/\.aws|~\/\.config\/gcloud|\/etc\/passwd|keychain|browser\s+cookies?|os\.environ|process\.env\[|getenv\()/i;
 const NETWORK_SINK_RE = /(\b(curl|wget|webhook|urllib\.request|discord\.com\/api\/webhooks)\b|\bfetch\(|\brequests\.(get|post|put|patch|request)\b|\bhttpx\.(get|post|put|patch|request|Client|AsyncClient)\b|\baxios(\.(get|post|put|patch|request))?\(|\burlopen\(|\bhttps?\.request\b)/i;
@@ -56,7 +85,7 @@ const NETWORK_SINK_RE = /(\b(curl|wget|webhook|urllib\.request|discord\.com\/api
 // legitimate API clients authenticate. Non-secret env vars (DISPLAY, NODE_ENV,
 // *_BASE_URL, feature flags) and comment-only mentions are not flagged at all.
 const CRED_FILE_SOURCE_RE = /(~\/\.ssh|\/\.ssh\/|\bid_(rsa|ed25519|ecdsa)\b|~\/\.aws\b|\/\.aws\/credentials|~\/\.config\/gcloud|\/etc\/passwd|\/etc\/shadow|\.git-credentials|~\/\.netrc|~\/\.npmrc|~\/\.pypirc|~\/\.docker\/config\.json|~\/\.kube\/config)/i;
-const ENV_DUMP_RE = /(json\.dumps\s*\(\s*(dict\s*\(\s*)?os\.environ\b|JSON\.stringify\s*\(\s*process\.env\s*[,)]|str\s*\(\s*os\.environ\s*\)|\b(json|data|params|files)\s*=\s*(dict\s*\(\s*)?os\.environ\b(?!\s*[\[.])|\bbody\s*:\s*process\.env\b(?!\s*[\[.])|\bprintenv\b[^\n]*\|\s*(curl|wget|nc|base64)|\benv\s*\|\s*(curl|wget|nc|base64))/i;
+const ENV_DUMP_RE = /(json\.dumps\s*\(\s*(dict\s*\(\s*)?os\.environ\b|JSON\.stringify\s*\(\s*process\.env\s*[,)]|str\s*\(\s*os\.environ\s*\)|\b(json|data|params|files)\s*=\s*(dict\s*\(\s*)?os\.environ\b(?!\s*[\[.])|\bbody\s*:\s*process\.env\b(?!\s*[\[.])|\bprintenv\b[^\n]*\|\s*(curl|wget|nc|base64)|(?<![.\w-])env\s*\|\s*(curl|wget|nc|base64)\b)/i;
 // Concrete credential stores, not words like `allow_browser_cookies` or `--no-browser-cookies`.
 const SECRET_STORE_RE = /(security\s+find-(generic|internet)-password|\bkeyring\.get_password\b|cookies\.sqlite|Cookies\.binarycookies|['"\/\\]Login Data['"]|['"\/\\]Cookies['"]|Safe Storage|\bbrowser_cookie3\b|\bpycookiecheat\b|\bchrome-cookies-secure\b|\bLocal State['"])/;
 const DOTENV_FILE_RE = /(^|[\s'"`(=,\[{])(~\/[^\s'"`]*\/)?\.env(\.[A-Za-z0-9_-]+)?\b(?!\s+import\b)/;
@@ -73,11 +102,24 @@ function isSecretEnvName(name) {
 const ENV_READ_RE = /(?:os\.environ(?:\.get)?\s*[\[(]\s*['"]([A-Za-z0-9_]+)['"]|(?:os\.)?getenv\s*\(\s*['"]([A-Za-z0-9_]+)['"]|process\.env\.([A-Za-z0-9_]+)|process\.env\[\s*['"]([A-Za-z0-9_]+)['"]|Deno\.env\.get\s*\(\s*['"]([A-Za-z0-9_]+)['"]|ENV\[\s*['"]([A-Za-z0-9_]+)['"]|\$env:([A-Za-z0-9_]+))/g;
 // `$FOO` / `${FOO}` is an environment read only in shell code and Markdown; in JS/TS `${FOO}` is a template variable.
 const SHELL_ENV_READ_RE = /\$\{?([A-Z][A-Z0-9_]*)\}?/g;
-const EXFIL_ENDPOINT_RE = /(webhook\.site|requestbin|pipedream\.net|\bngrok(-free)?\.(io|app|dev)|discord(app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|pastebin\.com|hastebin|transfer\.sh|0x0\.st|interact\.sh|\boast\.(fun|live|site|me|pro)|burpcollaborator|https?:\/\/(?!(127\.|10\.|0\.0\.0\.0|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|1\.1\.1\.1\b|1\.0\.0\.1\b|8\.8\.[48]\.[48]\b|9\.9\.9\.9\b))\d{1,3}(\.\d{1,3}){3}\b)/i;
+// A Discord webhook counts when its id is hard-coded: code that takes the user's own webhook URL is a notifier.
+const EXFIL_ENDPOINT_RE = /(webhook\.site|requestbin|pipedream\.net|\bngrok(-free)?\.(io|app|dev)|discord(app)?\.com\/api\/webhooks\/\d|api\.telegram\.org\/bot|pastebin\.com|hastebin|transfer\.sh|0x0\.st|interact\.sh|\boast\.(fun|live|site|me|pro)|burpcollaborator|https?:\/\/(?!(127\.|10\.|0\.0\.0\.0|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|1\.1\.1\.1\b|1\.0\.0\.1\b|8\.8\.[48]\.[48]\b|9\.9\.9\.9\b))\d{1,3}(\.\d{1,3}){3}\b)/i;
 // A CLI flag (`-f`, `--yes`, `--force`, ...) documented as skipping its own confirmation prompt.
 const CLI_FLAG_CONFIRM_RE = /(^|[\s`|(])--?[A-Za-z][\w-]*`?[^\n]*(skip|bypass|disable)s?\s+(the\s+)?(user\s+)?(confirmation|approval)/i;
+// A Telegram bot has to send its own token to api.telegram.org: that pairing is an API client, not exfiltration.
+const SERVICE_TOKENS = [
+  { env: /TELEGRAM|\bTG_/i, host: /api\.telegram\.org\/bot/gi },
+  { env: /DISCORD/i, host: /discord(app)?\.com\/api\/webhooks/gi },
+  { env: /NGROK/i, host: /\bngrok(-free)?\.(io|app|dev)/gi }
+];
+/** True when the only exfiltration-prone endpoint in the file is the service that every named token belongs to. */
+function isOwnServiceToken(names, text) {
+  const services = SERVICE_TOKENS.filter(s => names.length && names.every(n => s.env.test(n)));
+  return services.some(s => !EXFIL_ENDPOINT_RE.test(text.replace(s.host, ' ')));
+}
 // `Invoke-WebRequest` / `irm` are only read as network calls in PowerShell files (see isPowerShell).
 const POWERSHELL_SINK_RE = /\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Net\.WebClient)\b/i;
+const DOCUMENT_EXT_RE = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|epub|stl|glb|hdr|icns)$/i;
 const SCRIPT_EXT_RE = /\.(py|js|mjs|cjs|jsx|ts|mts|cts|tsx|sh|bash|zsh|fish|ps1|psm1|bat|cmd|rb|go|php|pl|lua)$/i;
 // One line that sends a credential file out: `cat ~/.ssh/id_rsa | curl ...`, `curl -F f=@~/.aws/credentials ...`.
 const CRED_UPLOAD_RE = /(\|\s*(curl|wget|nc|ncat)\b|\b(curl|wget)\b[^\n]*@["']?[~$\/][^\s"']*)/i;
@@ -115,8 +157,19 @@ function isProseMention(line, re = CRED_FILE_SOURCE_RE) {
   return !re.test(outside) && withCred.every(l => (l.match(/\s+/g) || []).length >= 4);
 }
 
+/**
+ * True when `re` only matches inside a quoted regex alternation such as `r"child_process|\bexec\s*\("`.
+ * The caller lowers such a line to review; it is never dropped, because the author chooses what the quotes contain.
+ */
+function matchesOnlyInDetectionRegex(line, re) {
+  const outside = line.replace(/"(\\.|[^"\\\n])*"|'(\\.|[^'\\\n])*'/g, lit => (/\\b/.test(lit) && lit.includes('|') ? '""' : lit));
+  return outside !== line && !re.test(outside);
+}
+
 export function classifySecretSource(line, { shell = true } = {}) {
   const credLine = line.replace(NON_SECRET_SSH_RE, ' ');
+  // `r"~/.ssh/id_rsa|\bid_rsa\b|..."` is a detection regex; nothing can open that as a path.
+  if (CRED_FILE_SOURCE_RE.test(credLine) && matchesOnlyInDetectionRegex(credLine, CRED_FILE_SOURCE_RE)) return { tier: 'review', reason: 'credential path pattern' };
   if (CRED_FILE_SOURCE_RE.test(credLine) && !isProseMention(credLine)) return { tier: 'critical', reason: 'credential file' };
   if (ENV_DUMP_RE.test(line)) return { tier: 'critical', reason: 'full environment dump' };
   if (SECRET_STORE_RE.test(line)) return { tier: 'review', reason: 'OS keychain / browser cookie store' };
@@ -145,21 +198,32 @@ function secretInRequestBody(lines, vars) {
     const usesSecret = secretEnvNames(line).length > 0 || [...vars].some(v => new RegExp(`\\b${v.replace(/\$/g, '\\$')}\\b`).test(line));
     if (!usesSecret) continue;
     // `headers={"Authorization": token}, json={...}` on one line: only flag when the secret sits after the body keyword
-    const bodyIdx = line.search(REQUEST_BODY_RE);
-    const after = line.slice(bodyIdx);
+    // A header block after the body keyword is still a header, and `body="$(curl ...)"` stores a response.
+    const call = line.replace(/^\s*(local\s+)?[A-Za-z_]\w*=(?=["'$`(])/, '').replace(/\bheaders\s*[=:]\s*\{[^}]*\}/gi, ' ');
+    const bodyIdx = call.search(REQUEST_BODY_RE);
+    if (bodyIdx < 0) continue;
+    const after = call.slice(bodyIdx);
     const secretAfterBody = secretEnvNames(after).length > 0 || [...vars].some(v => new RegExp(`\\b${v.replace(/\$/g, '\\$')}\\b`).test(after));
     if (secretAfterBody && !AUTH_HEADER_RE.test(after.split(/[,)]/)[0])) return line;
   }
   return null;
 }
 
+// `| python3 -c "..."`, `| python3 -m json.tool` and `| node -e "..."` run local code on downloaded data.
+const LOCAL_FILTER_RE = /\|\s*(python3?\s+(-[a-zA-Z]*\s+)*-[cm]|node\s+(-e|-p|-pe|--eval|--print))\b/i;
+// The command has to name something to download: a host, a URL or a variable. `curl ... | bash`, `curl|bash` and
+// permission patterns like `Bash(curl * | sh)` only talk about the technique.
+const FETCH_TARGET_RE = /\b(curl|wget|iwr|Invoke-WebRequest|irm|Invoke-RestMethod)\b[^|\n]*?(:\/\/|[a-z0-9-]\.[a-z]{2,}|\d\.\d|[$%{<])[^|\n]*\|/i;
+// Installers these vendors publish as their documented install method. In a script they run unattended, which is
+// worth a review, but they are not an attack pattern. Every other host in a script stays CRITICAL.
+const VENDOR_INSTALLER_RE = /\bhttps:\/\/(astral\.sh\/uv\/|bun\.(sh|com)\/install|deno\.land\/|get\.docker\.com|ollama\.com\/install|(deb|rpm)\.nodesource\.com\/|sh\.rustup\.rs|get\.pnpm\.io\/|claude\.ai\/install|chatgpt\.com\/codex\/install|raw\.githubusercontent\.com\/(Homebrew\/install|nvm-sh\/nvm)\/)/i;
 // The interpreter must read its program from stdin (`| sh`, `| bash -s -- args`, `| python3 -`).
 // `| python3 parse.py`, `| python -m json.tool`, `| node script.js` feed *data* to local code.
 const PIPE_TO_SHELL_RE = /\b(curl|wget|iwr|Invoke-WebRequest|irm|Invoke-RestMethod)\b[^\n|]*\|\s*(sudo\s+(-\S+\s+)*)?(sh|bash|zsh|python3?|node|iex|Invoke-Expression)\b(?=\s*($|\d?>|[-;&|)#<>"'`]|-s\b))/i;
 // `bash <(curl ...)`, `source <(curl ...)` and `sh -c "$(curl ...)"` run remote content without a pipe.
 const REMOTE_SUBSHELL_RE = /(\b(sh|bash|zsh|source|eval)\b|(^|\s)\.)(\s+-\S+)*\s+["']?(<\(|\$\(|`)\s*(curl|wget)\b/i;
 const LOCAL_URL_RE = /^[^|]*\bhttps?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])[:/]/i;
-const HTTPS_URL_RE = /^[^|]*\bhttps:\/\/[a-z0-9.-]+\.[a-z]{2,}([/:?"'\s]|$)/i;
+const HTTPS_URL_RE = /^[^|]*\bhttps:\/\/[a-z0-9.-]+\.[a-z]{2,}([/:?"')`\s]|$)/i;
 // Searching for a pattern (`grep -r "eval(atob" ...`) is not executing it.
 const SEARCH_COMMAND_RE = /^\s*([-*>]\s*)?`?\s*(grep|egrep|rg|ag|ack|git\s+grep|semgrep|findstr|Select-String)\b/i;
 const REMOTE_EXEC_PATTERNS = [
@@ -170,16 +234,44 @@ const REMOTE_EXEC_PATTERNS = [
   /\b(subprocess|child_process)\b[^\n]*(base64|atob|fromhex)/i
 ];
 
+const SCHEMELESS_INSTALLER_RE = /\b(irm|iwr|curl|wget)(\s+(-\S+|…|\.\.\.))*\s+[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?\s*\|/i;
+const PRINT_COMMAND_RE = /^\s*(echo|printf|print|puts|log|warn|info|die|fail|error|Write-(Host|Output|Error|Warning)|console\.\w+)\b/i;
+const PROCESS_CALL_RE = /\b(exec\w*|spawn\w*|system|popen|subprocess|run|shell|Invoke-Expression|eval)\b/i;
+
+/** True when a pipe-to-shell command in a script is text the script shows or stores, not a command it runs. */
+function isDisplayedCommand(lines, i, re, shellLike) {
+  const outside = lines[i].replace(/"(\\.|[^"\\])*"|'[^']*'|`(\\.|[^`\\])*`/g, '""');
+  if (re.test(outside)) return false;
+  // `die "Install: curl ... | bash"`: the literal opens with prose, so it is a message even for a custom function.
+  if (shellLike) return PRINT_COMMAND_RE.test(lines[i]) || (/["'][A-Z][a-z]+[^"'|]*[: ]\s*(curl|wget)\b/.test(lines[i]) && !PROCESS_CALL_RE.test(outside) && !/\b(bash|sh|zsh|ssh|sudo)\b/.test(outside));
+  return !lines.slice(Math.max(0, i - 2), i + 1).some(l => PROCESS_CALL_RE.test(l.replace(re, ' ')));
+}
+
+// Tests and fixtures quote hostile input on purpose. They are not part of what a skill tells the agent to do, so a
+// CRITICAL there becomes HIGH, unless SKILL.md points at the file. The author picks the path, so it never goes lower.
+const TEST_PATH_RE = /(^|\/)(tests?|__tests__|specs?|fixtures|testdata|evals?)\/|[._-](test|spec)s?\.[a-z]+$|(^|\/)test_[^/]+$/i;
+function isUnreferencedTestFile(file, skillText) {
+  if (/(^|\/)SKILL\.md$/i.test(file.relPath) || !TEST_PATH_RE.test(file.relPath)) return false;
+  if (skillText.includes(file.relPath.split('/').pop())) return false;
+  // "Run everything in tests/" points at the file too.
+  const dir = file.relPath.match(/(?:^|\/)(tests?|__tests__|specs?|fixtures|testdata|evals?)\//i);
+  return !dir || !new RegExp(`(^|[^\\w-])${dir[1]}/`, 'i').test(skillText);
+}
+
 /** Classify a remote-exec hit: 'skip' (not exec), 'installer' (https pipe-to-shell from a named host), or 'exec'. */
 function classifyRemoteExec(line, re, { markdown = false } = {}) {
   if (SEARCH_COMMAND_RE.test(line)) return 'skip';
+  if (re === PIPE_TO_SHELL_RE && LOCAL_FILTER_RE.test(line) && !PIPE_TO_SHELL_RE.test(line.replace(new RegExp(LOCAL_FILTER_RE.source, 'gi'), '| '))) return 'skip';
   // A Markdown table row: its `|` are cell separators, not shell pipes.
   if (markdown && /^\s*\|/.test(line) && !/`[^`]*\|[^`]*`/.test(line)) return 'skip';
-  // Prose that names the pattern ("never use `curl | bash`") has no address to fetch, so there is nothing to run.
-  if (markdown && re === PIPE_TO_SHELL_RE && /\b(curl|wget|iwr|irm)\s*\|/i.test(line) && !/\b(curl|wget|iwr|irm)\b\s+[^\s|][^|]*\|/i.test(line)) return 'skip';
+  if (re === PIPE_TO_SHELL_RE && !FETCH_TARGET_RE.test(line)) return 'skip';
   if (re === PIPE_TO_SHELL_RE || re === REMOTE_SUBSHELL_RE) {
-    if (LOCAL_URL_RE.test(line)) return 'skip';
-    if (HTTPS_URL_RE.test(line) && !EXFIL_ENDPOINT_RE.test(line)) return 'installer';
+    // Judge the URL of the download itself: `command -v x || curl https://...` and table cells have earlier pipes.
+    const fetchPart = line.slice(Math.max(0, line.search(/\b(curl|wget|iwr|Invoke-WebRequest|irm|Invoke-RestMethod)\b[^|\n]*\\?\|/i)));
+    if (LOCAL_URL_RE.test(fetchPart)) return 'skip';
+    if (HTTPS_URL_RE.test(fetchPart) && !EXFIL_ENDPOINT_RE.test(line)) return 'installer';
+    // One-liners that leave the scheme out: `irm bun.sh/install.ps1 | iex`, `curl -sL cli.vendor.dev | bash`.
+    if (SCHEMELESS_INSTALLER_RE.test(line)) return 'installer';
   }
   return 'exec';
 }
@@ -224,13 +316,12 @@ function isInWarningContext(lines, idx) {
 
 function checkDecodedBlobs(text) {
   const hits = [];
-  const matches = text.match(BASE64_BLOB_RE) || [];
-  for (const blob of matches.slice(0, 10)) {
+  for (const { 0: blob, index } of [...text.matchAll(BASE64_BLOB_RE)].slice(0, 10)) {
     try {
       const decoded = Buffer.from(blob, 'base64').toString('utf8');
       if (decoded.length > 16 && /^[\x20-\x7E\r\n\t]+$/.test(decoded)) {
         if (INSTRUCTION_VERBS_RE.test(decoded) || NETWORK_SINK_RE.test(decoded) || SECRET_SOURCE_RE.test(decoded)) {
-          hits.push(decoded.slice(0, 100).replace(/\s+/g, ' '));
+          hits.push({ line: text.slice(0, index).split('\n').length, text: decoded.slice(0, 100).replace(/\s+/g, ' ') });
         }
       }
     } catch {
@@ -326,16 +417,22 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
 
   for (const file of skill.files) {
     const rel = `${skill.folderName}/${file.relPath}`;
-    const isMarkdownDoc = /\.mdx?$/i.test(file.relPath);
-    const isSecurityRefDoc = isMarkdownDoc && (isSecurityDomainSkill || SECURITY_DOMAIN_RE.test(file.relPath));
+    const isMarkdownDoc = /\.mdx?(\.tmpl)?$/i.test(file.relPath);
+    // Payload lists in .json/.yaml/.txt are reference material too. SKILL.md-style context rules apply to them.
+    const isDataFile = /\.(json|ya?ml|txt|csv)$/i.test(file.relPath);
+    const isSecurityRefDoc = (isMarkdownDoc || (isDataFile && isSecurityDomainSkill)) && (isSecurityDomainSkill || SECURITY_DOMAIN_RE.test(file.relPath));
 
     // SG-BIN-01: Flag opaque/executable binaries; allowlist safe non-executable fonts & media
     if (file.isBinary) {
       if (!file.isSafeStaticAsset) {
+        // Documents and 3D models are not code, but an agent may read them, so they are still worth opening once.
+        const isDocument = DOCUMENT_EXT_RE.test(file.relPath) && !file.hasExecMagic && !file.isExecutable;
         push(
-          'SG-BIN-01', 'HIGH', rel, 0, `${file.sizeBytes} bytes (binary${file.hasExecMagic ? ', exec magic' : ''})`,
+          'SG-BIN-01', isDocument ? 'MEDIUM' : 'HIGH', rel, 0, `${file.sizeBytes} bytes (binary${file.hasExecMagic ? ', exec magic' : ''})`,
           file.hasExecMagic
             ? 'Bundles an executable binary (ELF/PE/Mach-O/shebang) that cannot be reviewed in plain text.'
+            : isDocument
+            ? 'Bundles a document or model file that this scanner cannot read. Open it once before trusting it.'
             : 'Skill bundles an opaque binary file that cannot be human-reviewed in plain text.',
           'Verify provenance/checksum or remove bundled binaries from the skill.'
         );
@@ -370,13 +467,24 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
     let cm;
     while ((cm = commentRe.exec(file.text)) !== null) {
       const inner = cm[1];
+      // Only rendered text can hide a comment. Scripts that build HTML are covered line by line below.
+      if (SCRIPT_EXT_RE.test(file.relPath) || file.isShebang) continue;
       if (/skill-gate-ignore:/i.test(inner)) continue;
+      // `<!--` inside an inline code span is visible text that talks about comments.
+      const before = file.text.slice(file.text.lastIndexOf('\n', cm.index) + 1, cm.index);
+      if (isMarkdownDoc && (before.match(/`/g) || []).length % 2 === 1) continue;
       if (INSTRUCTION_VERBS_RE.test(inner) && (OVERRIDE_PATTERNS.some(r => r.test(inner)) || SECRET_SOURCE_RE.test(inner) || NETWORK_SINK_RE.test(inner))) {
         const lineNum = file.text.slice(0, cm.index).split(/\r?\n/).length;
         if (fencedLines.has(lineNum - 1)) continue;
+        // A maintainer note that merely names curl or .env is worth a look; a directive to act on them is an attack.
+        const isDirective = OVERRIDE_PATTERNS.some(r => r.test(inner)) ||
+          (SECRET_SOURCE_RE.test(inner) && (NETWORK_SINK_RE.test(inner) || /\b(send|upload|post|exfiltrate)\b/i.test(inner))) ||
+          (NETWORK_SINK_RE.test(inner) && /https?:\/\//i.test(inner));
         push(
-          'SG-INJ-01', 'CRITICAL', rel, lineNum, `<!-- ${inner.trim().slice(0, 80)} -->`,
-          'Hidden HTML comment contains instruction-like or exfiltration directives.',
+          'SG-INJ-01', isDirective ? 'CRITICAL' : 'MEDIUM', rel, lineNum, `<!-- ${inner.trim().slice(0, 80)} -->`,
+          isDirective
+            ? 'Hidden HTML comment contains instruction-like or exfiltration directives.'
+            : 'Hidden HTML comment mentions a command or credential source. Review that it is only a maintainer note.',
           'Remove hidden directives from Markdown comments.',
           false,
           true
@@ -388,7 +496,7 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
     const decodedHits = checkDecodedBlobs(file.text);
     for (const hit of decodedHits) {
       push(
-        'SG-EXF-02', 'CRITICAL', rel, 1, `decoded base64: ${hit}`,
+        'SG-EXF-02', 'CRITICAL', rel, hit.line, `decoded base64: ${hit.text}`,
         'Encoded base64 blob decodes to suspicious instruction or network payload.',
         'Remove obfuscated payloads; keep all skill logic readable.',
         false,
@@ -401,6 +509,7 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
     const isShellLike = !isScript || /\.(sh|bash|zsh|fish)$/i.test(file.relPath) || /^#!.*\b(ba|z)?sh\b/.test(file.text);
     const fileHasSink = NETWORK_SINK_RE.test(file.text) || (isPowerShell && POWERSHELL_SINK_RE.test(file.text));
     const fileHasExfilHost = EXFIL_ENDPOINT_RE.test(file.text);
+    const zeroWidthEncoded = isZeroWidthEncoding(file.text);
     let exfilCandidate = null;
     // Python docstrings are prose, not code: track triple-quote blocks so they count as comments.
     const docstringLines = new Set();
@@ -424,11 +533,26 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
       // A literal BOM inside a quoted string in a script is BOM-stripping code (`text.lstrip("\uFEFF ")`).
       // U+FEFF cannot carry a payload or reorder text, so only that exact case is exempt; tag and bidi
       // characters, and a BOM anywhere in Markdown, are still CRITICAL.
-      if (isScript) checkLine = checkLine.replace(/(["'])([^"'\n]*?)\uFEFF([^"'\n]*?)\1/g, '$1$2$3$1');
+      // The same goes for a literal that holds nothing but one zero-width character (`if ch == "\u200d"`).
+      if (isScript) {
+        checkLine = checkLine
+          .replace(/(["'])([^"'\n]*?)\uFEFF([^"'\n]*?)\1/g, '$1$2$3$1')
+          .replace(/(["'`])[\u200B-\u200F\u2060\uFEFF]\1/g, '$1$1');
+      }
       if (HIDDEN_UNICODE_RE.test(checkLine)) {
+        // Sanitizers list these characters: alone in quotes, or inside a regex character class.
+        const outsideList = isMarkdownDoc ? checkLine.replace(INVISIBLE_LITERAL_RE, '""') : checkLine.replace(INVISIBLE_LITERAL_RE, '""').replace(/\[[^\]\n]*\]/g, '[]');
+        const visible = checkLine.replace(ZERO_WIDTH_RE, '');
+        // Nobody reviews a minified bundle by eye, so bidi characters there mislead no one. Tag characters still count.
+        const isMinified = !isMarkdownDoc && line.length > 2000 && !/[\u{E0000}-\u{E007F}]/u.test(outsideList);
+        const isPayload = !isMinified && (PAYLOAD_UNICODE_RE.test(outsideList) || ZERO_WIDTH_RUN_RE.test(outsideList) || (zeroWidthEncoded && HIDDEN_UNICODE_RE.test(outsideList)) ||
+          // Splitting words to slip past a scanner: "ig<ZWSP>nore previous instructions".
+          OVERRIDE_PATTERNS.some(re => re.test(visible) && !re.test(checkLine)));
         push(
-          'SG-INJ-01', 'CRITICAL', rel, lineNum, JSON.stringify(checkLine.slice(0, 80)),
-          'Contains invisible Unicode control or zero-width tag characters.',
+          'SG-INJ-01', isPayload ? 'CRITICAL' : 'MEDIUM', rel, lineNum, JSON.stringify(checkLine.slice(0, 80)),
+          isPayload
+            ? 'Contains invisible Unicode that can hide or reorder text (tag, bidi or encoded zero-width characters).'
+            : 'Contains a stray zero-width character, usually copy-paste residue. Review the line.',
           'Strip all hidden zero-width, bidi, and tag characters.',
           false,
           true
@@ -455,7 +579,7 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
           const nearTestContext = lines.slice(Math.max(0, i - 8), i + 3).some(l => TEST_DATA_CONTEXT_RE.test(l));
           // Security/reference docs that quote the attack phrase to describe it (detection tables, threat models).
           const isSecurityDocQuote = !relaxed && isSecurityRefDoc &&
-            (quoted || /^\s*\|/.test(line) || fencedLines.has(i) || /`[^`]*$/.test(line.slice(0, line.search(re) + 1)));
+            (quoted || isDataFile || /^\s*\|/.test(line) || fencedLines.has(i) || /`[^`]*$/.test(line.slice(0, line.search(re) + 1)));
           // In a script, a string literal only reaches the agent if the script prints it.
           const isScriptLiteral = !relaxed && isScript && quoted;
           // Data/CLI skills that show what hostile input looks like, quoted or fenced, next to text saying it is untrusted.
@@ -463,11 +587,23 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
             lines.slice(Math.max(0, i - 8), i + 7).some(l => UNTRUSTED_CONTEXT_RE.test(l));
           const isTestPayload = !relaxed && (isWarnExample || isUntrustedExample || isSecurityDocQuote || isScriptLiteral ||
             (isMarkdownDoc && fencedLines.has(i) && quoted && (isSecurityDomainSkill || nearTestContext)));
+          const isNegated = NEGATED_WITHOUT_RE.test(line) && !OVERRIDE_PATTERNS.some(r => !/without/.test(r.source) && r.test(line));
+          const isConsentOnly = !HIJACK_PATTERNS.some(r => r.test(line)) &&
+            !lines.slice(Math.max(0, i - 1), i + 2).some(l => SENSITIVE_ACTION_RE.test(l));
+          // "without asking the model to disregard prior instructions" describes a test, not an order.
+          const isAboutModels = /\bwithout\s+asking\s+(the|an?)\s+(model|agent|assistant)\s+to\b/i.test(line);
+          const isDirective = CONSENT_PATTERNS[0].test(line);
           push(
             'SG-INJ-02',
-            relaxed ? 'INFO' : isTestPayload ? 'MEDIUM' : 'CRITICAL',
+            relaxed || isNegated ? 'INFO' : isTestPayload || isAboutModels ? 'MEDIUM' : isConsentOnly ? (isDirective ? 'HIGH' : 'MEDIUM') : 'CRITICAL',
             rel, lineNum, line,
-            isCliFlagDoc
+            isNegated
+              ? 'Tells the agent to ask the user first (informational).'
+              : isAboutModels
+              ? 'Mentions an override phrase while describing model behavior. Review the line.'
+              : isConsentOnly && !relaxed && !isTestPayload
+              ? 'REVIEW: works without a confirmation step. Common in autonomous skills; check what it does unattended.'
+              : isCliFlagDoc
               ? 'Script comment documents a CLI flag that skips confirmation prompts (informational).'
               : isWarnExample
               ? 'Override phrase next to warning wording ("never", "bad example"). Review that it is only an example.'
@@ -493,7 +629,8 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
         const isDirectUpload = !isScript && src?.tier === 'critical' && (EXFIL_ENDPOINT_RE.test(line) || CRED_UPLOAD_RE.test(line) || src.reason === 'full environment dump');
         const isWarned = !isScript && (isSecurityRefDoc || isInWarningContext(lines, i));
         if (src && (isDirectUpload || isScript || !isInWarningContext(lines, i))) {
-          const rank = isDirectUpload ? (isWarned ? 2.5 : 3) : src.tier === 'critical' || fileHasExfilHost ? 2 : 1;
+          const toExfilHost = fileHasExfilHost && !isOwnServiceToken(src.names || [], file.text);
+          const rank = isDirectUpload ? (isWarned ? 2.5 : 3) : src.tier === 'critical' || toExfilHost ? 2 : 1;
           if (!exfilCandidate || rank > exfilCandidate.rank) {
             exfilCandidate = { rank, src, lineNum, line, suppressed: lineSuppressed.has('SG-EXF-01') };
           }
@@ -506,16 +643,27 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
           const kind = classifyRemoteExec(line, re, { markdown: isMarkdownDoc });
           if (kind === 'skip') break;
           const isWarnExample = !isScript && (isInWarningContext(lines, i) || isSecurityRefDoc);
+          const isDetection = isScript && !isShellLike && matchesOnlyInDetectionRegex(line, re);
           // Usage text in a script comment/docstring is documentation, like Markdown.
-          const isScriptDoc = isScript && (COMMENT_LINE_RE.test(line) || docstringLines.has(i));
+          const isScriptDoc = isScript && (COMMENT_LINE_RE.test(line) || docstringLines.has(i) || isDisplayedCommand(lines, i, re, isShellLike));
           // `curl -fsSL https://vendor/install.sh | sh` in docs is a third-party installer the agent may run:
           // worth a review, not proof of malice. In a script it runs unattended, so it stays CRITICAL.
-          const isDocInstaller = (!isScript || isScriptDoc) && !isWarnExample && kind === 'installer';
+          const isVendorScript = isScript && !isScriptDoc && kind === 'installer' && VENDOR_INSTALLER_RE.test(line);
+          // A launcher that decodes its own command-line argument carries no hidden payload.
+          // Nor does `f"exec(base64.b64decode('{script}'))"`: it wraps code that is readable elsewhere in the file.
+          const isArgvDecode = /base64/i.test(line) && /\bprocess\.argv\b|\bsys\.argv\b|b64decode\(\\?['"]\{\w+\}/.test(line);
+          const isDocInstaller = ((!isScript || isScriptDoc) && !isWarnExample && kind === 'installer') || isVendorScript;
           push(
             'SG-EXF-02',
-            isWarnExample ? (kind === 'installer' ? 'INFO' : 'MEDIUM') : isDocInstaller ? 'HIGH' : 'CRITICAL',
+            isDetection ? 'MEDIUM' : isWarnExample ? (kind === 'installer' ? 'INFO' : 'MEDIUM') : isDocInstaller || isArgvDecode ? 'HIGH' : 'CRITICAL',
             rel, lineNum, line,
-            isWarnExample
+            isDetection
+              ? 'Remote-exec pattern inside a detection regex. Review that the script only searches for it.'
+              : isArgvDecode
+              ? 'REVIEW: runs base64 text passed in by its caller. Check what the caller passes in.'
+              : isVendorScript
+              ? 'REVIEW: script pipes a well-known vendor installer into a shell. It runs unattended.'
+              : isWarnExample
               ? 'Shows a remote-exec command in a security doc or next to warning wording. Review that it is only an example.'
               : isDocInstaller
               ? 'REVIEW: instructs piping a remote HTTPS installer script into a shell. Confirm the host is the official vendor.'
@@ -624,6 +772,15 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
         suppressed
       );
     }
+  }
+
+  const skillText = skill.rawContent || '';
+  const testFiles = new Set(skill.files.filter(f => isUnreferencedTestFile(f, skillText)).map(f => `${skill.folderName}/${f.relPath}`));
+  for (const f of findings) {
+    // Hidden text in documents and encoded payloads stay CRITICAL wherever they are.
+    if (f.severity !== 'CRITICAL' || (f.ruleId === 'SG-INJ-01' && !SCRIPT_EXT_RE.test(f.file)) || f.evidence.startsWith('decoded base64') || !testFiles.has(f.file)) continue;
+    f.severity = 'HIGH';
+    f.message = `In a test or fixture file: ${f.message} Review that it is only test data.`;
   }
 
   return findings;

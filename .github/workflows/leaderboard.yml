@@ -1,0 +1,42 @@
+name: Refresh leaderboard
+# Re-scans the 100 most-starred skill repos and pushes the result to a branch. It never publishes on its own:
+# a person reads new BLOCK verdicts and merges.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp benchmarks/leaderboard.json "$RUNNER_TEMP/before.json"
+          node scripts/pick-benchmark-repos.mjs
+          node scripts/run-benchmark.mjs --jobs 4
+          node scripts/build-leaderboard.mjs
+          node scripts/compare-leaderboard.mjs "$RUNNER_TEMP/before.json" benchmarks/leaderboard.json | tee "$RUNNER_TEMP/changes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Push the branch and open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git switch -C leaderboard-refresh
+          git add benchmarks docs/index.html
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh leaderboard ($(date -u +%F))"
+          git push --force origin leaderboard-refresh
+          gh pr view leaderboard-refresh --json state -q .state 2>/dev/null | grep -q OPEN && exit 0
+          gh pr create --head leaderboard-refresh --title "Refresh leaderboard" --body-file "$RUNNER_TEMP/changes.md" ||
+            echo "::warning::Branch leaderboard-refresh is ready. To let Actions open the pull request, enable it under Settings > Actions > General."
