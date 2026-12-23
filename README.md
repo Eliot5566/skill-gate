@@ -139,7 +139,7 @@ A `BLOCK` is rarely wrong about a harmless skill. **A `PASS` is not proof of saf
 - **Off by default.** It sends the skill's text to Claude and uses your quota, one request per skill and at most 10 unless you raise `--ai-max`.
 - **It can only add findings.** It never removes one, never turns a warning into a pass, and cannot `BLOCK`. A failed or unreadable answer counts as a warning.
 - **Claude gets no tools, settings or project files**, and each finding must quote text that really is in the file.
-- **Its accuracy has not been measured yet.** `scripts/ai-review-eval.mjs` measures it on labelled skills with your own account.
+- **First measurement, 40 skills** (2026-12-23, `claude-opus-5-6`): it flagged 20 of 20 malicious skills from collections the rules were not written for, where the rules alone flag 1. It also flagged 2 of 20 harmless ones, both with MEDIUM findings about real weaknesses. With so few samples the true rate could be as low as 84%, and one model's result does not carry over to another. Repeat it with `scripts/ai-review-eval.mjs`.
 
 Each finding shows the matched text with its file and line. Each report says how many files were read, which were not, and the hash and commit it applies to. For the 100 popular repos we read every `BLOCK` in context and [published what we found](benchmarks/reviews.json).
 
