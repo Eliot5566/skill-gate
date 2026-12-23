@@ -41,6 +41,14 @@ export async function diffSkillTargets({
     c => c.level !== 'INFO' && !beforeColKeys.has(`${c.incomingSkill}::${c.existingSkill}::${c.level}`)
   );
 
+  // Per-skill cost change, so an update that quietly grows one skill is visible.
+  const beforeByName = new Map(before.tokens.skills.map(s => [s.name, s]));
+  const skillDeltas = after.tokens.skills
+    .filter(s => beforeByName.has(s.name))
+    .map(s => ({ name: s.name, l1: s.l1AlwaysOn - beforeByName.get(s.name).l1AlwaysOn, l2: s.l2Body - beforeByName.get(s.name).l2Body }))
+    .filter(d => d.l1 !== 0 || d.l2 !== 0)
+    .sort((a, b) => Math.abs(b.l1) + Math.abs(b.l2) - Math.abs(a.l1) - Math.abs(a.l2));
+
   const l1Delta = after.tokens.perTurnStartupAdded - before.tokens.perTurnStartupAdded;
   const l2MaxDelta = after.tokens.maxActivationBody - before.tokens.maxActivationBody;
   const scoreDelta = after.score - before.score;
@@ -71,7 +79,7 @@ export async function diffSkillTargets({
     after: { source: afterPath, skillsCount: after.target.skillsCount, score: after.score, l1Tokens: after.tokens.perTurnStartupAdded },
     verdict,
     exitCode,
-    deltas: { scoreDelta, l1Delta, l2MaxDelta, addedSkills, removedSkills },
+    deltas: { scoreDelta, l1Delta, l2MaxDelta, addedSkills, removedSkills, skillDeltas },
     newCounts,
     newFindings,
     newCollisions
@@ -93,6 +101,13 @@ export function formatDiffReport(diff) {
   }
   if (diff.deltas.removedSkills.length) {
     lines.push(`  Removed skills (${diff.deltas.removedSkills.length}): ${diff.deltas.removedSkills.join(', ')}`);
+  }
+  const changed = diff.deltas.skillDeltas;
+  if (changed.length) {
+    lines.push('');
+    lines.push('[TOKEN CHANGES PER SKILL]');
+    for (const d of changed.slice(0, 10)) lines.push(`  ${d.name}: ${sign(d.l1)} every turn, ${sign(d.l2)} when it runs`);
+    if (changed.length > 10) lines.push(`  … ${changed.length - 10} more (see --json).`);
   }
   lines.push('');
 

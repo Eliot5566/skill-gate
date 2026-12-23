@@ -48,6 +48,7 @@ async function scan({ repo, stars }) {
       score: json.score,
       counts,
       l1StartupTokens: json.tokens.perTurnStartupAdded,
+      listingChars: json.tokens.listing.charsAdded,
       l2MaxBody: json.tokens.maxActivationBody,
       l3MaxRef: json.tokens.maxReferenceFile,
       dataBloatCount: json.tokens.dataBloatWarnings.length,

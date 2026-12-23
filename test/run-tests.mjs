@@ -170,7 +170,7 @@ async function run() {
     const report = await scanSkills({ targetPath: cleanSkill, customFleetDir: installedFleet });
     const terminal = formatTerminalReport(report, { useColor: false });
     assert.ok(terminal.includes('PASS'));
-    assert.ok(terminal.includes('TOKEN BUDGET'));
+    assert.ok(terminal.includes('TOKEN COST, BEFORE AND AFTER INSTALL'));
 
     const sarif = JSON.parse(formatSarif(report));
     assert.equal(sarif.version, '2.1.0');
@@ -294,7 +294,7 @@ async function run() {
       'SKILL.md': '---\nname: cal-skill\ndescription:\n  React composition patterns. Use when\n  refactoring components.\nallowed-tools:\n  - Bash\n  - Read\n---\n\n# Cal\n'
     });
     assert.equal(active(r, 'SG-SPEC-02').length, 0, 'description must not be reported missing');
-    assert.ok(r.tokens.skills[0].l1AlwaysOn > 25);
+    assert.equal(r.tokens.skills[0].listingChars, '- cal-skill: React composition patterns. Use when refactoring components.\n'.length);
     assert.equal(active(r, 'SG-PERM-01')[0].severity, 'HIGH', 'bare Bash pre-approves every command');
   });
 
@@ -798,9 +798,33 @@ async function run() {
 
   await test('Token report says when the total passes the Claude Code listing cap', async () => {
     const r = await scanSkills({ targetPath: cleanSkill, customFleetDir: installedFleet });
-    assert.doesNotMatch(formatTerminalReport(r, { useColor: false }), /caps this listing/);
-    r.tokens.fleetAfter = 2001;
-    assert.match(formatTerminalReport(r, { useColor: false }), /caps this listing at 1%/);
+    const text = formatTerminalReport(r, { useColor: false });
+    assert.match(text, /Fits Claude Code's skill listing at a 1M context/);
+    assert.equal(r.tokens.listing.fits['1M'], true);
+    assert.equal(r.tokens.listing.fits['200K'], false, "Claude Code's own skills fill the default budget at 200K");
+    r.tokens.listing.charsAfter = 30000;
+    assert.match(formatTerminalReport(r, { useColor: false }), /Too large for Claude Code's skill listing even at a 1M context/);
+  });
+
+  await test('L1 is the line Claude Code sends: "- name: description - when_to_use", cut at 1,536 characters', async () => {
+    const r = await scanTempSkill({ 'SKILL.md': '---\nname: cal-skill\ndescription: DESCPART one.\nwhen_to_use: WHENPART two.\n---\n# x\n' });
+    const row = '- cal-skill: DESCPART one. - WHENPART two.\n';
+    assert.equal(r.tokens.skills[0].listingChars, row.length);
+    assert.equal(r.tokens.skills[0].l1AlwaysOn, estimateTokens(row));
+    const long = await scanTempSkill({ 'SKILL.md': `---\nname: cal-skill\ndescription: ${'w001 '.repeat(500)}\n---\n# x\n` });
+    assert.equal(long.tokens.skills[0].listingChars, '- cal-skill: '.length + 1536 + 1);
+  });
+
+  await test('Before/after table adds up, names each skill and states the break-even', async () => {
+    const r = await scanSkills({ targetPath: incomingPack, customFleetDir: installedFleet });
+    const t = r.tokens;
+    const text = formatTerminalReport(r, { useColor: false });
+    assert.ok(t.fleetBefore > 0);
+    assert.match(text, /Before\s+Change\s+After/);
+    assert.equal(t.perTurnStartupAdded, t.skills.reduce((sum, s) => sum + s.l1AlwaysOn, 0));
+    for (const s of t.skills) assert.ok(text.includes(s.name));
+    const extra = (t.fleetAfter - t.fleetBefore + t.avgActivationBody).toLocaleString('en-US');
+    assert.ok(text.includes(`about ${extra} extra tokens`));
   });
 
   await test('Star hint: shown only in a terminal, never for machine output, in CI or when SKILL_GATE_NO_STAR is set', async () => {

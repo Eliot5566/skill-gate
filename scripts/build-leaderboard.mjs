@@ -1,3 +1,4 @@
+import { CLAUDE_LISTING } from '../src/tokens.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,8 +36,9 @@ const count = v => rows.filter(r => r.verdict === v).length;
 const sorted = rows.map(r => r.l1StartupTokens).sort((a, b) => a - b);
 const mid = sorted.length / 2;
 const medianL1 = Math.round((sorted[Math.ceil(mid) - 1] + sorted[Math.floor(mid)]) / 2);
-// Claude Code gives the skill listing 1% of the context window: about 2,000 tokens at 200K.
-const overBudget = rows.filter(r => r.l1StartupTokens > 2000).length;
+// Characters left for added skills in Claude Code's listing at a 1M context.
+const listingRoom = CLAUDE_LISTING.budgetChars['1M'] - CLAUDE_LISTING.builtInChars;
+const overBudget = rows.filter(r => r.listingChars > listingRoom).length;
 const stars = n => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const description = `${rows.length} most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: ${count('PASS')} PASS, ${count('WARN')} WARN, ${count('BLOCK')} BLOCK.`;
 const criticalHtml = r => (r.critical?.length
@@ -45,7 +47,7 @@ const criticalHtml = r => (r.critical?.length
 
 const tableRowsHtml = rows.map(r => {
   const pillClass = r.verdict === 'PASS' ? 'pass' : r.verdict === 'WARN' ? 'warn' : 'block';
-  const barPct = Math.min(100, Math.max(2, Math.round(((r.l1StartupTokens || 0) / 2000) * 100))); // full bar = the 2,000-token listing budget
+  const barPct = Math.min(100, Math.max(2, Math.round(((r.listingChars || 0) / listingRoom) * 100))); // full bar = all the room for added skills at 1M
   const md = escapeHtml(badgeMd(r));
   return `
       <tr data-verdict="${escapeHtml(r.verdict)}" data-search="${escapeHtml(r.repo.toLowerCase())}" id="${escapeHtml(r.repo)}">
@@ -141,7 +143,7 @@ const html = `<!doctype html>
     <div class="kpi"><div class="label">PASS / WARN / BLOCK</div><div class="val">${count('PASS')} / ${count('WARN')} / ${count('BLOCK')}</div></div>
     <div class="kpi"><div class="label">Skills scanned</div><div class="val">${totalSkills.toLocaleString('en-US')}</div></div>
     <div class="kpi"><div class="label">Median listing size</div><div class="val">${medianL1.toLocaleString('en-US')} tokens</div></div>
-    <div class="kpi"><div class="label">Over Claude Code's 2,000-token listing budget</div><div class="val">${overBudget} of ${rows.length}</div></div>
+    <div class="kpi"><div class="label">Too big for Claude Code's skill listing, even at 1M context</div><div class="val">${overBudget} of ${rows.length}</div></div>
   </section>
 
   <p class="note"><b>WARN means "read these lines first", not "malware".</b> BLOCK means a line matches a known attack pattern. Security-training packs that ship real payloads end up there too, so follow the link and judge for yourself. A static scan cannot prove that a repo is safe or malicious.</p>
@@ -175,7 +177,7 @@ const html = `<!doctype html>
     </table>
   </div>
 
-  <footer>Scanned with <code>skill-gate v${raw.version}</code>. Listing tokens are the full size of all skill descriptions in the repo, before any host limit; you can install skills one at a time. Every verdict is for the commit that was current on the scan date.</footer>
+  <footer>Scanned with <code>skill-gate v${raw.version}</code>. Tokens are estimates. Listing tokens are the full size of all skill descriptions in the repo, before any host limit; you can install skills one at a time. The listing limit was measured on Claude Code ${CLAUDE_LISTING.measuredWith}. Every verdict is for the commit that was current on the scan date.</footer>
 </div>
 <script>
   const q = document.getElementById('q');

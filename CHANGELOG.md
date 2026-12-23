@@ -12,6 +12,13 @@ Security rules
 - CRITICAL findings in test and fixture files are HIGH unless `SKILL.md` points at the file.
 - A Telegram, Discord or ngrok token sent to its own service is HIGH, not exfiltration.
 
+Token cost
+- **Fix: L1 was too high.** It added 18 tokens of overhead per skill. The requests Claude Code sends show 1 to 3 (`- name: description - when_to_use`), so earlier versions overstated the listing, typically by about 23%.
+- The report shows the total before, the change and the total after install, then the cost of each skill, and the break-even for one use.
+- The report says whether the skills fit Claude Code's listing. At a 200K context the built-in skills already fill the default budget, so added skills are listed by name only.
+- `diff` lists the token change of each skill.
+- `scripts/measure-claude-listing.mjs` captures the listing your own Claude Code sends, so you can check these numbers.
+
 New
 - Claude Code plugin: stops `npx skills add` and has the agent run the scan first.
 - GitHub Action: `uses: Eliot5566/skill-gate@v0.7.0`, with a job summary and annotations.

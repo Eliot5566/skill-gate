@@ -2,10 +2,21 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
-const HOST_WRAPPER_OVERHEAD_TOKENS = 18;
 const L3_DATA_BLOAT_THRESHOLD = 25000;
 // Claude Code truncates description + when_to_use at 1,536 characters in the always-on skill listing.
 export const LISTING_CHAR_CAP = 1536;
+
+/**
+ * Listing budget as Claude Code 2.1.357 applies it, measured from the requests it sends
+ * (scripts/measure-claude-listing.mjs). The documented 1% of the context window came out at about 3 characters
+ * per token. Claude Code's own skills use about 5,400 characters and keep their descriptions, so at 200K there
+ * is no room left: even one added skill with a 59-character description was listed by name only.
+ */
+export const CLAUDE_LISTING = {
+  measuredWith: '2.1.357',
+  builtInChars: 5400,
+  budgetChars: { '200K': 5300, '1M': 29300 }
+};
 
 // One regex pass over the text. Each alternative maps to how a BPE tokenizer typically splits it:
 // words (with their leading space) are one token up to ~7 letters and grow slowly after that, digits
@@ -88,8 +99,13 @@ export function codexShortDescription(skill) {
 
 /** Text that sits in the always-on skill listing (what L1 measures). */
 export function listingText(skill) {
-  const combined = [skill.description, skill.whenToUse].filter(Boolean).join(' ');
-  return combined.length > LISTING_CHAR_CAP ? combined.slice(0, LISTING_CHAR_CAP) : combined;
+  const combined = [skill.description, skill.whenToUse].filter(Boolean).join(' - ');
+  return combined.length > LISTING_CHAR_CAP ? `${combined.slice(0, LISTING_CHAR_CAP - 1)}…` : combined;
+}
+
+/** The line Claude Code sends for one skill: "- name: description - when_to_use". */
+function listingRow(skill, text) {
+  return `- ${skill.name}: ${text}\n`;
 }
 
 /**
@@ -99,11 +115,11 @@ export function measureSkillTokens(skill, countFn = estimateTokens) {
   // disable-model-invocation: true keeps the description out of context (user-invoked only).
   const l1Metadata = skill.disableModelInvocation
     ? 0
-    : countFn(skill.name) + countFn(listingText(skill)) + HOST_WRAPPER_OVERHEAD_TOKENS;
+    : countFn(listingRow(skill, listingText(skill)));
   const shortDescription = codexShortDescription(skill);
-  // Same row overhead as L1, with the short description in place of description + when_to_use.
+  // Same row as L1, with the short description in place of description + when_to_use.
   const l1CodexShort = shortDescription && !skill.disableModelInvocation
-    ? countFn(skill.name) + countFn(shortDescription) + HOST_WRAPPER_OVERHEAD_TOKENS
+    ? countFn(listingRow(skill, shortDescription))
     : null;
   const l2Body = countFn(skill.body);
 
@@ -146,6 +162,7 @@ export function measureSkillTokens(skill, countFn = estimateTokens) {
   return {
     name: skill.name,
     l1AlwaysOn: l1Metadata,
+    listingChars: skill.disableModelInvocation ? 0 : listingRow(skill, listingText(skill)).length,
     l1Fields: L1_COUNTED_FIELDS,
     l1CodexShort,
     l2Body,
@@ -172,10 +189,16 @@ export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 
     incomingDetails.reduce((sum, d, i) => sum + (isOther(incomingSkills[i]) ? d.l1AlwaysOn : 0), 0);
   // Installing a skill that is already installed under the same name replaces it rather than adding to it.
   const incomingNames = new Set(incomingDetails.map(s => s.name));
-  const replaced = fleetDetails
-    .filter((d, i) => incomingNames.has(d.name) && !isOther(fleetSkills[i]))
-    .reduce((sum, d) => sum + d.l1AlwaysOn, 0);
+  const replacedDetails = fleetDetails.filter((d, i) => incomingNames.has(d.name) && !isOther(fleetSkills[i]));
+  const replaced = replacedDetails.reduce((sum, d) => sum + d.l1AlwaysOn, 0);
   const fleetAfter = fleetBefore - replaced + perTurnStartupAdded;
+
+  const chars = (details, skills) => details.reduce((sum, d, i) => sum + (isOther(skills[i]) ? 0 : d.listingChars), 0);
+  const charsAdded = chars(incomingDetails, incomingSkills);
+  const charsBefore = chars(fleetDetails, fleetSkills);
+  const charsAfter = charsBefore - replacedDetails.reduce((sum, d) => sum + d.listingChars, 0) + charsAdded;
+  const room = Object.fromEntries(Object.entries(CLAUDE_LISTING.budgetChars)
+    .map(([window, budget]) => [window, Math.max(0, budget - CLAUDE_LISTING.builtInChars)]));
   const maxActivationBody = incomingDetails.reduce((max, s) => Math.max(max, s.l2Body), 0);
   const avgActivationBody = incomingDetails.length
     ? Math.round(incomingDetails.reduce((sum, s) => sum + s.l2Body, 0) / incomingDetails.length)
@@ -208,6 +231,15 @@ export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 
     fleetBefore,
     otherAgentsL1,
     fleetAfter,
+    // What Claude Code can show of the listing, by context window (see CLAUDE_LISTING).
+    listing: {
+      charsAdded,
+      charsBefore,
+      charsAfter,
+      roomChars: room,
+      fits: Object.fromEntries(Object.entries(room).map(([window, r]) => [window, charsAfter <= r])),
+      measuredWith: `Claude Code ${CLAUDE_LISTING.measuredWith}`
+    },
     avgActivationBody,
     maxActivationBody,
     maxReferenceFile: maxRef ? maxRef.tokens : 0,

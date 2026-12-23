@@ -24,8 +24,8 @@ Sleep 300ms
 Enter
 Sleep 6s
 
-# 2) A real clean pack passes and is forwarded to npx skills add
-Type "clear && skill-gate add ./obsidian-skills -g --dry-run | grep -E 'VERDICT|L1 Always|GATE|DRY-RUN'"
+# 2) A real clean pack passes, with its token cost before and after install
+Type "clear && skill-gate add ./obsidian-skills -g --dry-run | sed -n '/VERDICT/p;/TOKEN COST/,/Worth/p;/^GATE/p'"
 Sleep 300ms
 Enter
 Sleep 5s

@@ -18,7 +18,7 @@ Use it in place of `npx skills add`. A clean scan installs right away, `WARN` wa
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 
-> **We scanned the 100 most-starred skill repos: 11,680 skills, 18 PASS, 76 WARN, 6 BLOCK.** 41 of the 100 have more skill descriptions than Claude Code's default listing budget holds at a 200K context. [See the leaderboard →](https://eliot5566.github.io/skill-gate/)
+> **We scanned the 100 most-starred skill repos: 11,680 skills, 18 PASS, 76 WARN, 6 BLOCK.** 18 of the 100 have more skill descriptions than Claude Code can list, even at a 1M context. [See the leaderboard →](https://eliot5566.github.io/skill-gate/)
 
 ## Three ways to use it
 
@@ -78,20 +78,43 @@ npx @eliot5566/skill-gate add owner/repo -g     # scan first, then install only 
 
 ---
 
+## Is it safe, and is it worth the tokens?
+
+Every scan answers both before anything is installed. This is `obsidianmd/obsidian-skills` on a machine with two small skills:
+
+```text
+[2] TOKEN COST, BEFORE AND AFTER INSTALL  (estimated)
+                               Before    Change    After
+  L1 In context every turn     69        +377      446 (+546%) 🟢
+  L2 Added when a skill runs   avg 1,834, max 4,620 🟡
+
+  Skill              Every turn  When it runs  Its other files, if read
+  obsidian-bases     59          +4,620        up to 2,136
+  json-canvas        49          +2,461        up to 2,643
+  ...
+  Worth it? A session that uses one of these skills carries about 2,211 extra tokens, before any files it reads.
+```
+
+- **Every turn** is what you pay for having the skill installed, used or not. **When it runs** is added once you use it, and stays in the conversation.
+- **Break-even:** the skill is worth it when it saves you more than that number in retries and explaining. A scan cannot measure the benefit. To measure it, run a few of your own tasks with and without the skill; Anthropic's [`skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) compares pass rate and tokens for you.
+- **At a 200K context, Claude Code's built-in skills already fill the default listing budget**, so skills you add are listed by name only and rarely trigger on their own. Set [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction) to `0.02` or more, or use a 1M context.
+
+---
+
 ## Results on popular skill repos
 
 | Repository | Skills | Listing tokens (L1) | Largest skill body (L2) | Critical / High | Trigger overlaps | Verdict |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| `mattpocock/skills` | 39 | 963 | 2,919 | 0 / 1 | 3 | WARN · 80 |
-| `obra/superpowers` | 15 | 771 | 4,575 | 0 / 0 | 1 | WARN · 96 |
-| `anthropics/skills` | 20 | 2,324 | 27,431 | 0 / 4 | 0 | WARN · 20 |
-| `pbakaus/impeccable` | 1 | 137 | 1,668 | 0 / 0 | 0 | WARN · 90 |
-| `cloudflare/security-audit-skill` | 2 | 229 | 8,409 | 0 / 0 | 1 | WARN · 98 |
-| `mvanhorn/last30days-skill` | 1 | 32 | 6,594 | 0 / 6 | 0 | WARN · 40 |
-| `obsidianmd/obsidian-skills` | 7 | 489 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
-| `github/awesome-copilot` | 491 | 43,374 | 66,032 | 0 / 23 | 120 | WARN · 0 |
-| `vercel-labs/agent-skills` | 9 | 779 | 3,900 | 0 / 0 | 1 | WARN · 76 |
-| `sickn33/agentic-awesome-skills` | 3,824 | 193,530 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
+| `mattpocock/skills` | 39 | 728 | 2,919 | 0 / 1 | 3 | WARN · 80 |
+| `obra/superpowers` | 15 | 531 | 4,575 | 0 / 0 | 1 | WARN · 96 |
+| `anthropics/skills` | 20 | 2,011 | 27,431 | 0 / 4 | 0 | WARN · 20 |
+| `pbakaus/impeccable` | 1 | 121 | 1,668 | 0 / 0 | 0 | WARN · 90 |
+| `cloudflare/security-audit-skill` | 2 | 197 | 8,409 | 0 / 0 | 1 | WARN · 98 |
+| `mvanhorn/last30days-skill` | 1 | 16 | 6,594 | 0 / 6 | 0 | WARN · 40 |
+| `obsidianmd/obsidian-skills` | 7 | 377 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
+| `github/awesome-copilot` | 491 | 35,601 | 66,032 | 0 / 23 | 120 | WARN · 0 |
+| `vercel-labs/agent-skills` | 9 | 638 | 3,900 | 0 / 0 | 1 | WARN · 76 |
+| `sickn33/agentic-awesome-skills` | 3,824 | 133,535 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
 
 Scanned on 2026-12-23. The [leaderboard](https://eliot5566.github.io/skill-gate/) has all 100 repos and links every `BLOCK` to its line. Scanned against an empty fleet (your installed skills do not affect these numbers). How to read it:
 
@@ -100,14 +123,18 @@ Scanned on 2026-12-23. The [leaderboard](https://eliot5566.github.io/skill-gate/
 - **Rules are regular expressions plus context, not an AST or an LLM.** The scanner knows about fenced code blocks, quotes, script comments and docstrings, and file type. Quoted or fenced override text next to wording such as "untrusted" or "treat as data" is `MEDIUM`, and read-only SQL on its own is not flagged. Because the skill's author writes that context, it can lower a finding to review but never to a clean `PASS`.
 - **`<!-- skill-gate-ignore: RULE-ID -->`** on a line hides a non-`CRITICAL` finding when you scan your own local folder, and the report says how many were hidden. It has no effect on `add` or on repos skill-gate downloads, and never hides a `CRITICAL`.
 - **Score** = 100 minus a weight per distinct problem (CRITICAL 40, HIGH 20, MEDIUM 8, LOW 2). The same rule repeated inside one skill counts once, LOW counts at most 10 in total, and any CRITICAL caps the score at 39. Scores are per repo, so large packs (163 skills) accumulate more distinct findings than single-skill repos.
-- **L1** follows Claude Code: `name` + `description` + `when_to_use` (truncated at 1,536 characters in the skill listing). Skills with `disable-model-invocation: true` are not in the listing and cost 0 (24 of mattpocock's 39 skills). The report names the fields it counted. When a skill sets `metadata.short-description` in its frontmatter, the report also shows that variant's cost, because some Codex catalogs list the short description in place of the full one.
-- **L1 is the full size of the listing, before any host limit.** Claude Code [caps the listing at 1% of the context window](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) by default (about 2,000 tokens at 200K, 10,000 at 1M). Past that it drops the descriptions of your least-used skills, so an oversized pack costs you triggers rather than ever more tokens. The report says so when your total goes over 2,000.
-
+- **L1** is the line Claude Code sends for each skill: `name` + `description` + `when_to_use` (truncated at 1,536 characters in the skill listing). Skills with `disable-model-invocation: true` are not in the listing and cost 0 (24 of mattpocock's 39 skills). The report names the fields it counted. When a skill sets `metadata.short-description` in its frontmatter, the report also shows that variant's cost, because some Codex catalogs list the short description in place of the full one.
+- **L1 is the full size of the listing, before any host limit.** Claude Code [caps the listing at 1% of the context window](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) by default and drops the descriptions of your least-used skills past that, so an oversized pack costs you triggers rather than ever more tokens. We measured that limit on version 2.1.357: at 1M there is room for about 23,900 characters of added skills, at 200K for none.
 - **Already installed skills**: Claude Code's own `/skill-doctor` shows what each one costs and how often you use it. skill-gate answers the question before the install.
 
 ### Token accuracy
 
-The default zero-dependency estimator was checked against `tiktoken` `o200k_base` on ~7,800 texts from 17 public skill repos (December 2026). Bodies, references and scripts: per-file median error 2-5%, and repo totals for L2 within ±4%. Descriptions are harder: repo totals for L1 were within ±6% on 14 repos and 7-11% too low on the other 3, whose descriptions are full of product names. Reproduce it with `scripts/token-accuracy.mjs`. Claude's own tokenizer is not public and generally counts somewhat more than `o200k_base`, so treat all numbers as estimates. For `o200k_base` counts run with `--exact` and `tiktoken` installed in the current project or next to skill-gate:
+- **What is counted** was checked against the requests Claude Code 2.1.357 sends. For the seven skills above, skill-gate and the real request both give 1,890 characters. Repeat it with your own skills and version: `node scripts/measure-claude-listing.mjs <folder>`. It talks only to a stand-in server on your machine.
+- **How it is counted** is an estimate. Against `tiktoken` `o200k_base` on 63 public skill repos (9,380 skills, December 2026), the repo totals for L1 were 3% low overall: 38 repos were within ±6%, and 9 were off by 10-22%, nearly all too low. For L2, 49 of the 63 were within ±4%.
+- **Claude's own tokenizer is not public** and may count more than `o200k_base`, so your bill can be higher. In Claude Code, `/context` shows what it counts after an install.
+- **Earlier versions overstated L1**, typically by about 23%, because they assumed 18 tokens of overhead per skill. Fixed in 0.7.0.
+
+For `o200k_base` counts, install `tiktoken` in the current project or next to skill-gate and add `--exact`:
 
 ```bash
 npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
@@ -142,7 +169,7 @@ npx @eliot5566/skill-gate . --offline --badge
 
 - **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, vendored `node_modules`/`.venv` reported, and defensive security-doc calibration.
 - **3-Layer Token Budget** (`L1` always-on startup tax, `L2` activation body, `L3` on-demand refs + `L3-DATA-BLOAT` > 25K warning). Pass `--exact` to use local `tiktoken` (`o200k_base`) when installed.
-- **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). It compares words in names and descriptions, not meaning. Installed skills are read from the `skills` folders of `.claude`, `.agents`, `.codex`, `.cursor` and `.gemini`, in your home folder and in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). L1 "Local Fleet" counts only skills Claude Code loads; skills only other agents load are shown on a separate line. Re-scanning a skill you already have installed shows `SAME` instead of a collision.
+- **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). It compares words in names and descriptions, not meaning. Installed skills are read from the `skills` folders of `.claude`, `.agents`, `.codex`, `.cursor` and `.gemini`, in your home folder and in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). The "Before" total counts only skills Claude Code loads; skills only other agents load are shown on a separate line. Re-scanning a skill you already have installed shows `SAME` instead of a collision.
 - **CI Integration**: the [GitHub Action](#three-ways-to-use-it), `--json`, and `--sarif` (GitHub Security tab). Machine-readable output never includes the one-line GitHub link that a terminal run prints at the end; set `SKILL_GATE_NO_STAR=1` to hide it there too.
 
 ## What it does not do

@@ -117,6 +117,7 @@ export async function scanSkills({
         collapsedMirrors
       },
       fleetCount: comparisonFleet.length,
+      fleetIsTarget: localOnly,
       verdict,
       exitCode,
       score,

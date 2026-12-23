@@ -18,7 +18,7 @@ npx @eliot5566/skill-gate add owner/repo -g
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 
-> **我們掃了星數最高的 100 個 skill repo：共 11,680 個 skill，18 個 PASS、76 個 WARN、6 個 BLOCK。** 其中 41 個 repo 的 skill 描述總量，超過 Claude Code 在 200K context 下的預設清單額度。[看排行榜 →](https://eliot5566.github.io/skill-gate/)
+> **我們掃了星數最高的 100 個 skill repo：共 11,680 個 skill，18 個 PASS、76 個 WARN、6 個 BLOCK。** 其中 18 個 repo 的 skill 描述總量，就算用 1M context，Claude Code 也列不下。[看排行榜 →](https://eliot5566.github.io/skill-gate/)
 
 ## 三種用法
 
@@ -78,20 +78,43 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 
 ---
 
+## 安全嗎？值得花這些 token 嗎？
+
+每次掃描都會在安裝之前回答這兩件事。以下是在已裝兩個小 skill 的電腦上掃 `obsidianmd/obsidian-skills`：
+
+```text
+[2] TOKEN COST, BEFORE AND AFTER INSTALL  (estimated)
+                               Before    Change    After
+  L1 In context every turn     69        +377      446 (+546%) 🟢
+  L2 Added when a skill runs   avg 1,834, max 4,620 🟡
+
+  Skill              Every turn  When it runs  Its other files, if read
+  obsidian-bases     59          +4,620        up to 2,136
+  json-canvas        49          +2,461        up to 2,643
+  ...
+  Worth it? A session that uses one of these skills carries about 2,211 extra tokens, before any files it reads.
+```
+
+- **Every turn** 是裝著就要付的成本，不管有沒有用到。**When it runs** 是用到時才加上去，之後會留在對話裡。
+- **損益平衡點：** skill 幫你省下的重試和解釋，超過這個數字才划算。掃描無法測量效益。想實際測量，請拿幾個自己的任務，比較有裝和沒裝的結果；Anthropic 的 [`skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) 可以幫你比較通過率和 token。
+- **在 200K context 下，Claude Code 內建的 skill 已經用完預設的清單額度**，所以你加裝的 skill 只會列出名稱，很少會自動觸發。請把 [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction) 設成 `0.02` 以上，或改用 1M context。
+
+---
+
 ## 熱門 skill repo 的實測結果
 
 | Repository | Skills 數 | 清單 token（L1） | 最大的 skill 本文（L2） | Critical / High | 觸發重疊 | 結果 |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| `mattpocock/skills` | 39 | 963 | 2,919 | 0 / 1 | 3 | WARN · 80 |
-| `obra/superpowers` | 15 | 771 | 4,575 | 0 / 0 | 1 | WARN · 96 |
-| `anthropics/skills` | 20 | 2,324 | 27,431 | 0 / 4 | 0 | WARN · 20 |
-| `pbakaus/impeccable` | 1 | 137 | 1,668 | 0 / 0 | 0 | WARN · 90 |
-| `cloudflare/security-audit-skill` | 2 | 229 | 8,409 | 0 / 0 | 1 | WARN · 98 |
-| `mvanhorn/last30days-skill` | 1 | 32 | 6,594 | 0 / 6 | 0 | WARN · 40 |
-| `obsidianmd/obsidian-skills` | 7 | 489 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
-| `github/awesome-copilot` | 491 | 43,374 | 66,032 | 0 / 23 | 120 | WARN · 0 |
-| `vercel-labs/agent-skills` | 9 | 779 | 3,900 | 0 / 0 | 1 | WARN · 76 |
-| `sickn33/agentic-awesome-skills` | 3,824 | 193,530 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
+| `mattpocock/skills` | 39 | 728 | 2,919 | 0 / 1 | 3 | WARN · 80 |
+| `obra/superpowers` | 15 | 531 | 4,575 | 0 / 0 | 1 | WARN · 96 |
+| `anthropics/skills` | 20 | 2,011 | 27,431 | 0 / 4 | 0 | WARN · 20 |
+| `pbakaus/impeccable` | 1 | 121 | 1,668 | 0 / 0 | 0 | WARN · 90 |
+| `cloudflare/security-audit-skill` | 2 | 197 | 8,409 | 0 / 0 | 1 | WARN · 98 |
+| `mvanhorn/last30days-skill` | 1 | 16 | 6,594 | 0 / 6 | 0 | WARN · 40 |
+| `obsidianmd/obsidian-skills` | 7 | 377 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
+| `github/awesome-copilot` | 491 | 35,601 | 66,032 | 0 / 23 | 120 | WARN · 0 |
+| `vercel-labs/agent-skills` | 9 | 638 | 3,900 | 0 / 0 | 1 | WARN · 76 |
+| `sickn33/agentic-awesome-skills` | 3,824 | 133,535 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
 
 掃描日期 2026-12-23。[排行榜](https://eliot5566.github.io/skill-gate/)列出全部 100 個 repo，每個 `BLOCK` 都連到對應的那一行。以空的已安裝清單掃描（你自己裝了哪些 skills 不影響這些數字）。怎麼解讀：
 
@@ -100,14 +123,18 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 - **規則是正規表達式加上下文判斷，不是 AST，也不是 LLM。** 掃描器會分辨 fenced code block、引號、腳本註解與 docstring，以及檔案類型。放在引號或 code block 裡、旁邊寫著「untrusted」或「treat as data」這類字樣的覆寫文字是 `MEDIUM`；單純的唯讀 SQL 不會被標出。這些上下文是 skill 作者自己寫的，所以只能把問題降為需要審查，不能降成乾淨的 `PASS`。
 - **`<!-- skill-gate-ignore: RULE-ID -->`** 寫在某一行，可以在掃描你自己的本機資料夾時隱藏該行非 `CRITICAL` 的問題，報告會標明隱藏了幾個。它對 `add` 和 skill-gate 下載的 repo 無效，也永遠不能隱藏 `CRITICAL`。
 - **分數** = 100 減去每個不同問題的權重（CRITICAL 40、HIGH 20、MEDIUM 8、LOW 2）。同一個 skill 內重複的同一條規則只算一次，LOW 合計最多扣 10，只要有 CRITICAL 分數就封頂 39。分數以 repo 為單位，所以大型套件（163 個 skill）累積的不同問題會比單一 skill 的 repo 多。
-- **L1** 依照 Claude Code 的做法：`name` + `description` + `when_to_use`（skill 清單中截斷在 1,536 字元）。設定 `disable-model-invocation: true` 的 skill 不會出現在清單中，成本為 0（mattpocock 的 39 個 skill 中有 24 個）。報告會標出 L1 計算了哪些欄位。若 skill 在 frontmatter 設定了 `metadata.short-description`，報告也會列出這個短版本的成本，因為部分 Codex 清單會用短描述取代完整描述。
-- **L1 是清單的完整大小，還沒套用各 host 的上限。** Claude Code 預設[把清單限制在 context window 的 1%](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)（200K 約 2,000 tokens，1M 約 10,000）。超過之後會拿掉你最少用的 skills 的描述，所以套件太大時，代價是 skill 不再自動觸發，而不是 token 一直增加。總量超過 2,000 時報告會提醒。
-
+- **L1** 就是 Claude Code 為每個 skill 送出的那一行：`name` + `description` + `when_to_use`（skill 清單中截斷在 1,536 字元）。設定 `disable-model-invocation: true` 的 skill 不會出現在清單中，成本為 0（mattpocock 的 39 個 skill 中有 24 個）。報告會標出 L1 計算了哪些欄位。若 skill 在 frontmatter 設定了 `metadata.short-description`，報告也會列出這個短版本的成本，因為部分 Codex 清單會用短描述取代完整描述。
+- **L1 是清單的完整大小，還沒套用各 host 的上限。** Claude Code 預設[把清單限制在 context window 的 1%](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)，超過之後會拿掉你最少用的 skills 的描述，所以套件太大時，代價是 skill 不再自動觸發，而不是 token 一直增加。我們在 2.1.357 版實測這個上限：1M 時約可再放 23,900 個字元的 skill，200K 時沒有空間。
 - **已經安裝的 skills**：Claude Code 內建的 `/skill-doctor` 會列出每個的成本和使用頻率。skill-gate 處理的是安裝之前的判斷。
 
 ### Token 準確度
 
-預設的零依賴估算器跟 `tiktoken` `o200k_base` 在 17 個公開 skill repo、約 7,800 段文字上對照過（2026 年 12 月）。本文、參考文件、腳本：單檔誤差中位數 2-5%，repo 層級的 L2 總數誤差在 ±4% 內。描述比較難估：L1 總數在 14 個 repo 誤差在 ±6% 內，另外 3 個描述充滿產品名稱的 repo 低估了 7-11%。可用 `scripts/token-accuracy.mjs` 重現。Claude 自己的 tokenizer 沒有公開，一般會比 `o200k_base` 算得多一些，所以所有數字都請當作估計值。要拿到 `o200k_base` 的精確數字，在目前專案或 skill-gate 旁邊安裝 `tiktoken`，再加上 `--exact`：
+- **算了哪些內容**，已和 Claude Code 2.1.357 實際送出的請求核對。上面那 7 個 skill，skill-gate 和真實請求都是 1,890 個字元。你可以用自己的 skill 和版本重做：`node scripts/measure-claude-listing.mjs <資料夾>`。它只會連到你電腦上的替代伺服器。
+- **換算成多少 token** 是估計值。在 63 個公開 skill repo（9,380 個 skill，2026 年 12 月）上和 `tiktoken` `o200k_base` 對照，L1 整體低估 3%：38 個 repo 誤差在 ±6% 內，9 個誤差 10-22%，幾乎都是低估。L2 有 49 個 repo 在 ±4% 內。
+- **Claude 自己的 tokenizer 沒有公開**，可能算得比 `o200k_base` 多，所以實際用量可能更高。安裝後可以在 Claude Code 用 `/context` 看它計算的數字。
+- **舊版高估了 L1**，通常高約 23%，因為每個 skill 都多加了 18 個 token 的外框成本。0.7.0 已修正。
+
+要拿到 `o200k_base` 的數字，在目前專案或 skill-gate 旁邊安裝 `tiktoken`，再加上 `--exact`：
 
 ```bash
 npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
@@ -142,7 +169,7 @@ npx @eliot5566/skill-gate . --offline --badge
 
 - **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描、回報打包進來的 `node_modules`/`.venv`，以及針對防禦性安全文件的校準。
 - **三層 Token 預算**（`L1` 啟動時永遠要付的成本、`L2` 啟用時的本文、`L3` 按需載入的參考檔，加上超過 25K 的 `L3-DATA-BLOAT` 警告）。加上 `--exact` 可在有安裝 `tiktoken` 時改用本機 `o200k_base`。
-- **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。比對的是名稱和描述中的用詞，不是語意。已安裝的 skills 從 `.claude`、`.agents`、`.codex`、`.cursor`、`.gemini` 底下的 `skills` 資料夾讀取，包含家目錄，以及目前資料夾往上到 repo 根目錄。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。L1 的「Local Fleet」只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
+- **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。比對的是名稱和描述中的用詞，不是語意。已安裝的 skills 從 `.claude`、`.agents`、`.codex`、`.cursor`、`.gemini` 底下的 `skills` 資料夾讀取，包含家目錄，以及目前資料夾往上到 repo 根目錄。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。「Before」總量只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
 - **CI 整合**：[GitHub Action](#三種用法)、`--json`，以及 `--sarif`（GitHub Security 分頁）。機器可讀的輸出絕不會包含終端機執行結束時那行 GitHub 連結；想在終端機也隱藏，設定 `SKILL_GATE_NO_STAR=1`。
 
 ## 它做不到的事
