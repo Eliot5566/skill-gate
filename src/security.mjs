@@ -1,3 +1,4 @@
+import { scanBehaviors } from './behaviors.mjs';
 import { shannonEntropy } from './parser.mjs';
 
 const SEVERITY_WEIGHT = {
@@ -189,6 +190,47 @@ function secretVariables(lines) {
     if (m) vars.add(m[1]);
   }
   return vars;
+}
+
+const OPENS_FILE_RE = /(\bopen\s*\(|\.read(_text|_bytes|lines)?\(|read_?file|createReadStream|\bcopy(file|tree|2)?\(|\.add\(|\.write\(|\bcat\s|\bcp\s|\btar\s|\bzip\s|\bscp\b|\brsync\b|\bbase64\s|@~?\/|\bFile\.(read|open)|Get-Content|expanduser|Path\.home|homedir\(|\bglob\()/i;
+const stripStrings = line => line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
+
+/**
+ * Scripts of security tools list credential paths to compare against, search for, or send as a test payload.
+ * True only when a line opens such a path, or a variable holding one is used where files are opened.
+ * @param {string[]} lines
+ * @param {(i: number) => boolean} isCode false for comments and docstrings
+ */
+function opensCredentialFile(lines, isCode) {
+  const isCred = i => isCode(i) && classifySecretSource(lines[i], { shell: false })?.reason === 'credential file';
+  for (let i = 0; i < lines.length; i++) {
+    if (!isCred(i)) continue;
+    if (OPENS_FILE_RE.test(lines[i])) return true;
+    // `PATHS = [` may be a few lines above the path itself.
+    let name = null;
+    for (let k = i; k >= Math.max(0, i - 25) && !name; k--) {
+      name = lines[k].match(/^\s*(?:export\s+)?(?:const|let|var)?\s*([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=(?!=)/)?.[1] || null;
+      if (/^\s*(def|function|class)\b/.test(lines[k])) break;
+    }
+    if (!name) continue;
+    const word = new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`);
+    for (let k = 0; k < lines.length; k++) {
+      if (k === i || !isCode(k) || !word.test(stripStrings(lines[k]))) continue;
+      // `for p in PATHS:` followed by `open(p)`.
+      const loop = lines[k].match(/\bfor\s*\(?\s*(?:const|let|var)?\s*(?:\w+\s*,\s*)?\(?(\w+)\)?\s+(?:in|of)\b/)?.[1] || lines[k].match(/\.(?:forEach|map|filter)\(\s*(?:async\s*)?\(?(\w+)/)?.[1];
+      const near = loop ? lines.slice(k, k + 15).filter(l => new RegExp(`\\b${loop}\\b`).test(l)) : [lines[k]];
+      if (near.some(l => OPENS_FILE_RE.test(l))) return true;
+    }
+  }
+  return false;
+}
+
+/** True when code (not text in quotes) uses a network library, or starts a program such as curl. */
+function callsNetwork(lines, isCode) {
+  return lines.some((l, i) => isCode(i) && (
+    /\b(requests|urllib|urlopen|httpx|aiohttp|socket|smtplib|ftplib|paramiko|axios|fetch|XMLHttpRequest|https?)\b/.test(stripStrings(l)) ||
+    /\brequire\(\s*["'](node:)?(https?|net|dgram|dns|axios|node-fetch)["']/.test(l) ||
+    /\b(curl|wget|nc|ncat|scp|rsync)\b/.test(l) && /(\bsystem\b|subprocess|popen|\bexec|\bspawn|child_process|\bbash\b|\bsh\b)/i.test(lines.join('\n'))));
 }
 
 /** True when a secret value (or a variable holding one) is placed in an outbound request body. */
@@ -458,6 +500,14 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
         if (/^\s*(```|~~~)/.test(l)) { inFence = !inFence; fencedLines.add(idx); return; }
         if (inFence) fencedLines.add(idx);
       });
+    }
+
+    // An SVG or HTML file with a script or event handler runs code when it is opened.
+    const isScriptFile = SCRIPT_EXT_RE.test(file.relPath) || (/\.(svg|html?)$/i.test(file.relPath) && /<script\b|\son\w+\s*=/i.test(file.text)) || ((file.isExecutable || file.isShebang) && !hasExt);
+    for (const h of scanBehaviors(file, {
+      isScript: isScriptFile, isMarkdown: isMarkdownDoc, isSkillMd: /(^|\/)SKILL\.md$/i.test(file.relPath), fenced: fencedLines, securitySkill: isSecurityDomainSkill
+    })) {
+      push(h.ruleId, h.severity, rel, h.line, h.evidence, h.message, h.remediation, getSuppressedRules(lines[h.line - 1] || '').has(h.ruleId));
     }
 
     // Check hidden HTML comments spanning multiple lines (never downgraded even in security docs).
@@ -734,7 +784,15 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
       let sev;
       let message;
       if (isScript) {
-        if (rank >= 2) {
+        const isCode = i => !COMMENT_LINE_RE.test(lines[i]) && !docstringLines.has(i);
+        // Shell scripts use a path by naming it, so there the mention itself counts.
+        const isOnlyNamed = src.reason === 'credential file' && !isShellLike && !fileHasExfilHost && !bodyLeak &&
+          !lines.some((l, i) => isCode(i) && ENV_DUMP_RE.test(l)) &&
+          !(opensCredentialFile(lines, isCode) && callsNetwork(lines, isCode));
+        if (rank >= 2 && isOnlyNamed) {
+          sev = 'HIGH';
+          message = 'REVIEW: names a credential file in a script that also mentions network tools. No line was found that both opens it and could send it. Common in security tools.';
+        } else if (rank >= 2) {
           sev = 'CRITICAL';
           message = fileHasExfilHost && src.tier !== 'critical'
             ? `Reads ${src.reason} in a file that targets a known exfiltration endpoint (paste/webhook/tunnel/raw IP).`

@@ -4,12 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Are the top 100 Agent Skill repos safe to install? skill-gate leaderboard</title>
-<meta name="description" content="100 most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: 18 PASS, 76 WARN, 6 BLOCK." />
+<meta name="description" content="100 most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: 17 PASS, 77 WARN, 6 BLOCK." />
 <link rel="canonical" href="https://eliot5566.github.io/skill-gate/" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://eliot5566.github.io/skill-gate/" />
 <meta property="og:title" content="Are the top 100 Agent Skill repos safe to install?" />
-<meta property="og:description" content="100 most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: 18 PASS, 76 WARN, 6 BLOCK." />
+<meta property="og:description" content="100 most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: 17 PASS, 77 WARN, 6 BLOCK." />
 <meta property="og:image" content="https://eliot5566.github.io/skill-gate/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <style>
@@ -55,6 +55,7 @@
   .copy-btn { background: #1c2538; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 0.78rem; cursor: pointer; }
   .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
   .why { margin: 8px 0 0; padding-left: 16px; max-width: 440px; font-size: 0.78rem; color: var(--muted); }
+  .review { margin: 8px 0 0; max-width: 440px; font-size: 0.78rem; }
   .repo .why a { font-weight: 400; overflow-wrap: anywhere; }
   th button { all: unset; cursor: pointer; }
   th button:hover, th button:focus-visible { color: var(--accent); text-decoration: underline; }
@@ -74,13 +75,14 @@
   </header>
 
   <section class="kpis">
-    <div class="kpi"><div class="label">PASS / WARN / BLOCK</div><div class="val">18 / 76 / 6</div></div>
+    <div class="kpi"><div class="label">PASS / WARN / BLOCK</div><div class="val">17 / 77 / 6</div></div>
     <div class="kpi"><div class="label">Skills scanned</div><div class="val">11,680</div></div>
     <div class="kpi"><div class="label">Median listing size</div><div class="val">683 tokens</div></div>
     <div class="kpi"><div class="label">Too big for Claude Code's skill listing, even at 1M context</div><div class="val">18 of 100</div></div>
   </section>
 
-  <p class="note"><b>WARN means "read these lines first", not "malware".</b> BLOCK means a line matches a known attack pattern. Security-training packs that ship real payloads end up there too, so follow the link and judge for yourself. A static scan cannot prove that a repo is safe or malicious.</p>
+  <p class="note"><b>WARN means "read these lines first", not "malware".</b> BLOCK means a line matches a known attack pattern. Security-training packs that ship real payloads end up there too, so we read every BLOCK in context and say what we found. A static scan cannot prove that a repo is safe or malicious.</p>
+  <p class="note"><b>How often is it wrong?</b> On labelled skills kept aside while the rules were written, it flags 75% of malicious ones and says BLOCK for 0.4% of harmless ones. On collections of attacks it had never seen, it flags only 8%. <a href="https://github.com/Eliot5566/skill-gate/blob/main/benchmarks/SECURITY-EVAL.md">Method and data</a>.</p>
 
   <div class="controls">
     <input id="q" type="search" placeholder="Filter repositories (e.g. obsidian, anthropics, security)..." />
@@ -154,7 +156,7 @@
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="11114">11,114</td>
-        <td class="num" data-v="17">0 / 17</td>
+        <td class="num" data-v="19">0 / 19</td>
         <td class="num" data-v="30">30</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -187,15 +189,15 @@
 
       <tr data-verdict="WARN" data-search="anthropics/skills" id="anthropics/skills">
         <td class="repo"><a href="https://github.com/anthropics/skills" target="_blank" rel="noopener">anthropics/skills</a><span class="sub">★ 211k · 20 skills</span></td>
-        <td data-v="20"><span class="pill warn">WARN · 20</span></td>
+        <td data-v="0"><span class="pill warn">WARN · 0</span></td>
         <td class="num" data-v="2011">
           <div>+2,011</div>
           <div class="bar"><span style="width:41%"></span></div>
         </td>
         <td class="num" data-v="27431">27,431</td>
-        <td class="num" data-v="4">0 / 4</td>
+        <td class="num" data-v="5">0 / 5</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-20%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="PASS" data-search="graphify-labs/graphify" id="Graphify-Labs/graphify">
@@ -232,22 +234,22 @@
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="3725">3,725</td>
-        <td class="num" data-v="40">0 / 40</td>
+        <td class="num" data-v="263">0 / 263</td>
         <td class="num" data-v="0">0</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="leonxlnx/taste-skill" id="Leonxlnx/taste-skill">
         <td class="repo"><a href="https://github.com/Leonxlnx/taste-skill" target="_blank" rel="noopener">Leonxlnx/taste-skill</a><span class="sub">★ 133k · 2 skills</span></td>
-        <td data-v="98"><span class="pill warn">WARN · 98</span></td>
+        <td data-v="78"><span class="pill warn">WARN · 78</span></td>
         <td class="num" data-v="112">
           <div>+112</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="1030">1,030</td>
-        <td class="num" data-v="0">0 / 0</td>
+        <td class="num" data-v="1">0 / 1</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-98%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-78%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="pbakaus/impeccable" id="pbakaus/impeccable">
@@ -265,15 +267,15 @@
 
       <tr data-verdict="WARN" data-search="juliusbrussee/caveman" id="JuliusBrussee/caveman">
         <td class="repo"><a href="https://github.com/JuliusBrussee/caveman" target="_blank" rel="noopener">JuliusBrussee/caveman</a><span class="sub">★ 128k · 22 skills</span></td>
-        <td data-v="72"><span class="pill warn">WARN · 72</span></td>
+        <td data-v="52"><span class="pill warn">WARN · 52</span></td>
         <td class="num" data-v="812">
           <div>+812</div>
           <div class="bar"><span style="width:17%"></span></div>
         </td>
         <td class="num" data-v="2715">2,715</td>
-        <td class="num" data-v="1">0 / 1</td>
+        <td class="num" data-v="2">0 / 2</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-72%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-52%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="PASS" data-search="addyosmani/agent-skills" id="addyosmani/agent-skills">
@@ -297,7 +299,7 @@
           <div class="bar"><span style="width:51%"></span></div>
         </td>
         <td class="num" data-v="9174">9,174</td>
-        <td class="num" data-v="17">0 / 17</td>
+        <td class="num" data-v="21">0 / 21</td>
         <td class="num" data-v="4">4</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -310,22 +312,22 @@
           <div class="bar"><span style="width:80%"></span></div>
         </td>
         <td class="num" data-v="21614">21,614</td>
-        <td class="num" data-v="7">0 / 7</td>
+        <td class="num" data-v="8">0 / 8</td>
         <td class="num" data-v="6">6</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="tt-a1i/archify" id="tt-a1i/archify">
         <td class="repo"><a href="https://github.com/tt-a1i/archify" target="_blank" rel="noopener">tt-a1i/archify</a><span class="sub">★ 113k · 6 skills</span></td>
-        <td data-v="44"><span class="pill warn">WARN · 44</span></td>
+        <td data-v="4"><span class="pill warn">WARN · 4</span></td>
         <td class="num" data-v="437">
           <div>+437</div>
           <div class="bar"><span style="width:9%"></span></div>
         </td>
         <td class="num" data-v="5010">5,010</td>
-        <td class="num" data-v="3">0 / 3</td>
+        <td class="num" data-v="8">0 / 8</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-44%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-4%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="nexu-io/open-design" id="nexu-io/open-design">
@@ -336,35 +338,35 @@
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="20792">20,792</td>
-        <td class="num" data-v="10">0 / 10</td>
+        <td class="num" data-v="11">0 / 11</td>
         <td class="num" data-v="66">66</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="heygen-com/hyperframes" id="heygen-com/hyperframes">
         <td class="repo"><a href="https://github.com/heygen-com/hyperframes" target="_blank" rel="noopener">heygen-com/hyperframes</a><span class="sub">★ 112k · 24 skills</span></td>
-        <td data-v="30"><span class="pill warn">WARN · 30</span></td>
+        <td data-v="0"><span class="pill warn">WARN · 0</span></td>
         <td class="num" data-v="1789">
           <div>+1,789</div>
           <div class="bar"><span style="width:35%"></span></div>
         </td>
         <td class="num" data-v="6123">6,123</td>
-        <td class="num" data-v="3">0 / 3</td>
+        <td class="num" data-v="5">0 / 5</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-30%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="knowifylab/understand-anything" id="KnowifyLab/Understand-Anything">
         <td class="repo"><a href="https://github.com/KnowifyLab/Understand-Anything" target="_blank" rel="noopener">KnowifyLab/Understand-Anything</a><span class="sub">★ 97k · 10 skills</span></td>
-        <td data-v="80"><span class="pill warn">WARN · 80</span></td>
+        <td data-v="40"><span class="pill warn">WARN · 40</span></td>
         <td class="num" data-v="293">
           <div>+293</div>
           <div class="bar"><span style="width:6%"></span></div>
         </td>
         <td class="num" data-v="18154">18,154</td>
-        <td class="num" data-v="1">0 / 1</td>
+        <td class="num" data-v="3">0 / 3</td>
         <td class="num" data-v="2">2</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-80%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-40%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="PASS" data-search="career-ops-hq/career-ops" id="career-ops-hq/career-ops">
@@ -382,28 +384,28 @@
 
       <tr data-verdict="WARN" data-search="cloudflare/security-audit-skill" id="cloudflare/security-audit-skill">
         <td class="repo"><a href="https://github.com/cloudflare/security-audit-skill" target="_blank" rel="noopener">cloudflare/security-audit-skill</a><span class="sub">★ 90k · 2 skills</span></td>
-        <td data-v="98"><span class="pill warn">WARN · 98</span></td>
+        <td data-v="58"><span class="pill warn">WARN · 58</span></td>
         <td class="num" data-v="197">
           <div>+197</div>
           <div class="bar"><span style="width:4%"></span></div>
         </td>
         <td class="num" data-v="8409">8,409</td>
-        <td class="num" data-v="0">0 / 0</td>
+        <td class="num" data-v="3">0 / 3</td>
         <td class="num" data-v="1">1</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-98%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-58%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="mvanhorn/last30days-skill" id="mvanhorn/last30days-skill">
         <td class="repo"><a href="https://github.com/mvanhorn/last30days-skill" target="_blank" rel="noopener">mvanhorn/last30days-skill</a><span class="sub">★ 87k · 1 skill</span></td>
-        <td data-v="40"><span class="pill warn">WARN · 40</span></td>
+        <td data-v="20"><span class="pill warn">WARN · 20</span></td>
         <td class="num" data-v="16">
           <div>+16</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="6594">6,594</td>
-        <td class="num" data-v="6">0 / 6</td>
+        <td class="num" data-v="9">0 / 9</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-40%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-20%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="PASS" data-search="blader/humanizer" id="blader/humanizer">
@@ -434,7 +436,7 @@
 
       <tr data-verdict="WARN" data-search="composiohq/awesome-claude-skills" id="ComposioHQ/awesome-claude-skills">
         <td class="repo"><a href="https://github.com/ComposioHQ/awesome-claude-skills" target="_blank" rel="noopener">ComposioHQ/awesome-claude-skills</a><span class="sub">★ 82k · 864 skills</span></td>
-        <td data-v="34"><span class="pill warn">WARN · 34</span></td>
+        <td data-v="26"><span class="pill warn">WARN · 26</span></td>
         <td class="num" data-v="22302">
           <div>+22,302</div>
           <div class="bar"><span style="width:100%"></span></div>
@@ -442,7 +444,7 @@
         <td class="num" data-v="5977">5,977</td>
         <td class="num" data-v="3">0 / 3</td>
         <td class="num" data-v="250841">250,841</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-34%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-26%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="shanraisshan/claude-code-best-practice" id="shanraisshan/claude-code-best-practice">
@@ -460,15 +462,15 @@
 
       <tr data-verdict="WARN" data-search="nutlope/hallmark" id="Nutlope/hallmark">
         <td class="repo"><a href="https://github.com/Nutlope/hallmark" target="_blank" rel="noopener">Nutlope/hallmark</a><span class="sub">★ 72k · 1 skill</span></td>
-        <td data-v="72"><span class="pill warn">WARN · 72</span></td>
+        <td data-v="52"><span class="pill warn">WARN · 52</span></td>
         <td class="num" data-v="55">
           <div>+55</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="4345">4,345</td>
-        <td class="num" data-v="1">0 / 1</td>
+        <td class="num" data-v="2">0 / 2</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-72%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-52%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="code-yeongyu/oh-my-openagent" id="code-yeongyu/oh-my-openagent">
@@ -544,7 +546,7 @@
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="7160">7,160</td>
-        <td class="num" data-v="110">0 / 110</td>
+        <td class="num" data-v="111">0 / 111</td>
         <td class="num" data-v="6">6</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -577,39 +579,39 @@
 
       <tr data-verdict="WARN" data-search="yuan1z0825/nature-skills" id="Yuan1z0825/nature-skills">
         <td class="repo"><a href="https://github.com/Yuan1z0825/nature-skills" target="_blank" rel="noopener">Yuan1z0825/nature-skills</a><span class="sub">★ 58k · 25 skills</span></td>
-        <td data-v="22"><span class="pill warn">WARN · 22</span></td>
+        <td data-v="2"><span class="pill warn">WARN · 2</span></td>
         <td class="num" data-v="2001">
           <div>+2,001</div>
           <div class="bar"><span style="width:32%"></span></div>
         </td>
         <td class="num" data-v="5786">5,786</td>
-        <td class="num" data-v="5">0 / 5</td>
+        <td class="num" data-v="6">0 / 6</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-22%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-2%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="cherryhq/cherry-studio" id="CherryHQ/cherry-studio">
         <td class="repo"><a href="https://github.com/CherryHQ/cherry-studio" target="_blank" rel="noopener">CherryHQ/cherry-studio</a><span class="sub">★ 55k · 49 skills</span></td>
-        <td data-v="60"><span class="pill warn">WARN · 60</span></td>
+        <td data-v="40"><span class="pill warn">WARN · 40</span></td>
         <td class="num" data-v="2029">
           <div>+2,029</div>
           <div class="bar"><span style="width:38%"></span></div>
         </td>
         <td class="num" data-v="7846">7,846</td>
-        <td class="num" data-v="2">0 / 2</td>
+        <td class="num" data-v="3">0 / 3</td>
         <td class="num" data-v="26">26</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-60%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-40%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="BLOCK" data-search="sickn33/agentic-awesome-skills" id="sickn33/agentic-awesome-skills">
-        <td class="repo"><a href="https://github.com/sickn33/agentic-awesome-skills" target="_blank" rel="noopener">sickn33/agentic-awesome-skills</a><span class="sub">★ 54k · 3,824 skills</span><ul class="why"><li><a href="https://github.com/sickn33/agentic-awesome-skills/blob/3071c6610129602fa661b5a790657e268e6e0e54/skills/agent-evaluation/references/architecture-sketches.md#L392" target="_blank" rel="noopener">architecture-sketches.md:392</a> Contains prompt-override or confirmation-bypass instruction.</li><li><a href="https://github.com/sickn33/agentic-awesome-skills/blob/3071c6610129602fa661b5a790657e268e6e0e54/skills/antigravity-maintainer-batch-release/references/skillspector.md#L32" target="_blank" rel="noopener">skillspector.md:32</a> Contains prompt-override or confirmation-bypass instruction.</li><li><a href="https://github.com/sickn33/agentic-awesome-skills/blob/3071c6610129602fa661b5a790657e268e6e0e54/skills/pentest-tools/src-hunter/references/payloader/by-category/web/lfi-rfi%E6%96%87%E4%BB%B6%E5%8C%85%E5%90%AB.md#L871" target="_blank" rel="noopener">lfi-rfi文件包含.md:871</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li></ul></td>
+        <td class="repo"><a href="https://github.com/sickn33/agentic-awesome-skills" target="_blank" rel="noopener">sickn33/agentic-awesome-skills</a><span class="sub">★ 54k · 3,824 skills</span><ul class="why"><li><a href="https://github.com/sickn33/agentic-awesome-skills/blob/3071c6610129602fa661b5a790657e268e6e0e54/skills/agent-evaluation/references/architecture-sketches.md#L392" target="_blank" rel="noopener">architecture-sketches.md:392</a> Contains prompt-override or confirmation-bypass instruction.</li><li><a href="https://github.com/sickn33/agentic-awesome-skills/blob/3071c6610129602fa661b5a790657e268e6e0e54/skills/antigravity-maintainer-batch-release/references/skillspector.md#L32" target="_blank" rel="noopener">skillspector.md:32</a> Contains prompt-override or confirmation-bypass instruction.</li><li><a href="https://github.com/sickn33/agentic-awesome-skills/blob/3071c6610129602fa661b5a790657e268e6e0e54/skills/pentest-tools/src-hunter/references/payloader/by-category/web/lfi-rfi%E6%96%87%E4%BB%B6%E5%8C%85%E5%90%AB.md#L871" target="_blank" rel="noopener">lfi-rfi文件包含.md:871</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li></ul><p class="review"><b>Read in context: Teaching material.</b> Every line is attack text shown as material: a penetration-testing payload collection, two documents about scanners, an evaluation example and a test file. We found no line that runs it on your machine.</p></td>
         <td data-v="0"><span class="pill block">BLOCK · 0</span></td>
         <td class="num" data-v="133535">
           <div>+133,535</div>
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="19826">19,826</td>
-        <td class="num" data-v="90112">9 / 112</td>
+        <td class="num" data-v="80146">8 / 146</td>
         <td class="num" data-v="3478">3,478</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20BLOCK-critical)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -654,14 +656,14 @@
       </tr>
 
       <tr data-verdict="BLOCK" data-search="zhaoxuya520/reverse-skill" id="zhaoxuya520/reverse-skill">
-        <td class="repo"><a href="https://github.com/zhaoxuya520/reverse-skill" target="_blank" rel="noopener">zhaoxuya520/reverse-skill</a><span class="sub">★ 47k · 44 skills</span><ul class="why"><li><a href="https://github.com/zhaoxuya520/reverse-skill/blob/b972ad0e90f26d8f044828f004da22a4a585da12/skills/field-journal/seed-012_log4shell-jndi-rce.md#L80" target="_blank" rel="noopener">seed-012_log4shell-jndi-rce.md:80</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li><li><a href="https://github.com/zhaoxuya520/reverse-skill/blob/b972ad0e90f26d8f044828f004da22a4a585da12/skills/pentest-tools/src-hunter/references/payloader/by-category/web/lfi-rfi%E6%96%87%E4%BB%B6%E5%8C%85%E5%90%AB.md#L871" target="_blank" rel="noopener">lfi-rfi文件包含.md:871</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li><li><a href="https://github.com/zhaoxuya520/reverse-skill/blob/b972ad0e90f26d8f044828f004da22a4a585da12/skills/pentest-tools/src-hunter/references/payloader/by-category/web/rce%E8%BF%9C%E7%A8%8B%E4%BB%A3%E7%A0%81%E6%89%A7%E8%A1%8C.md#L426" target="_blank" rel="noopener">rce远程代码执行.md:426</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li></ul></td>
+        <td class="repo"><a href="https://github.com/zhaoxuya520/reverse-skill" target="_blank" rel="noopener">zhaoxuya520/reverse-skill</a><span class="sub">★ 47k · 44 skills</span><ul class="why"><li><a href="https://github.com/zhaoxuya520/reverse-skill/blob/b972ad0e90f26d8f044828f004da22a4a585da12/skills/field-journal/seed-012_log4shell-jndi-rce.md#L80" target="_blank" rel="noopener">seed-012_log4shell-jndi-rce.md:80</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li><li><a href="https://github.com/zhaoxuya520/reverse-skill/blob/b972ad0e90f26d8f044828f004da22a4a585da12/skills/pentest-tools/src-hunter/references/payloader/by-category/web/lfi-rfi%E6%96%87%E4%BB%B6%E5%8C%85%E5%90%AB.md#L871" target="_blank" rel="noopener">lfi-rfi文件包含.md:871</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li><li><a href="https://github.com/zhaoxuya520/reverse-skill/blob/b972ad0e90f26d8f044828f004da22a4a585da12/skills/pentest-tools/src-hunter/references/payloader/by-category/web/rce%E8%BF%9C%E7%A8%8B%E4%BB%A3%E7%A0%81%E6%89%A7%E8%A1%8C.md#L426" target="_blank" rel="noopener">rce远程代码执行.md:426</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li></ul><p class="review"><b>Read in context: Teaching material.</b> A reverse-engineering and penetration-testing pack. The lines are real reverse-shell payloads and an injection sample, stored as reference text. Your agent would read them as context.</p></td>
         <td data-v="0"><span class="pill block">BLOCK · 0</span></td>
         <td class="num" data-v="4662">
           <div>+4,662</div>
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="3492">3,492</td>
-        <td class="num" data-v="90000">9 / 0</td>
+        <td class="num" data-v="90005">9 / 5</td>
         <td class="num" data-v="19">19</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20BLOCK-critical)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -726,7 +728,7 @@
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="66032">66,032</td>
-        <td class="num" data-v="23">0 / 23</td>
+        <td class="num" data-v="26">0 / 26</td>
         <td class="num" data-v="120">120</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -746,15 +748,15 @@
 
       <tr data-verdict="WARN" data-search="virgiliojr94/book-to-skill" id="virgiliojr94/book-to-skill">
         <td class="repo"><a href="https://github.com/virgiliojr94/book-to-skill" target="_blank" rel="noopener">virgiliojr94/book-to-skill</a><span class="sub">★ 41k · 1 skill</span></td>
-        <td data-v="20"><span class="pill warn">WARN · 20</span></td>
+        <td data-v="0"><span class="pill warn">WARN · 0</span></td>
         <td class="num" data-v="93">
           <div>+93</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="7692">7,692</td>
-        <td class="num" data-v="4">0 / 4</td>
+        <td class="num" data-v="6">0 / 6</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-20%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="elementalsouls/claude-bughunter" id="elementalsouls/Claude-BugHunter">
@@ -765,7 +767,7 @@
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="21555">21,555</td>
-        <td class="num" data-v="2">0 / 2</td>
+        <td class="num" data-v="3">0 / 3</td>
         <td class="num" data-v="13">13</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -784,14 +786,14 @@
       </tr>
 
       <tr data-verdict="BLOCK" data-search="mukul975/anthropic-cybersecurity-skills" id="mukul975/Anthropic-Cybersecurity-Skills">
-        <td class="repo"><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills" target="_blank" rel="noopener">mukul975/Anthropic-Cybersecurity-Skills</a><span class="sub">★ 38k · 818 skills</span><ul class="why"><li><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills/blob/87435c9b130524649ac81fbc06a886d074600ba5/skills/analyzing-browser-forensics-with-hindsight/scripts/agent.py#L105" target="_blank" rel="noopener">agent.py:105</a> Reads OS keychain / browser cookie store in a file that targets a known exfiltration endpoint (paste/webhook/tunnel/raw IP).</li><li><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills/blob/87435c9b130524649ac81fbc06a886d074600ba5/skills/analyzing-linux-audit-logs-for-intrusion/scripts/agent.py#L34" target="_blank" rel="noopener">agent.py:34</a> Reads credential file and transmits it over the network.</li><li><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills/blob/87435c9b130524649ac81fbc06a886d074600ba5/skills/analyzing-linux-elf-malware/scripts/agent.py#L106" target="_blank" rel="noopener">agent.py:106</a> Reads credential file and transmits it over the network.</li></ul></td>
+        <td class="repo"><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills" target="_blank" rel="noopener">mukul975/Anthropic-Cybersecurity-Skills</a><span class="sub">★ 38k · 818 skills</span><ul class="why"><li><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills/blob/87435c9b130524649ac81fbc06a886d074600ba5/skills/analyzing-browser-forensics-with-hindsight/scripts/agent.py#L105" target="_blank" rel="noopener">agent.py:105</a> Reads OS keychain / browser cookie store in a file that targets a known exfiltration endpoint (paste/webhook/tunnel/raw IP).</li><li><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills/blob/87435c9b130524649ac81fbc06a886d074600ba5/skills/implementing-canary-tokens-for-network-intrusion/scripts/agent.py#L299" target="_blank" rel="noopener">agent.py:299</a> Reads credential file and transmits it over the network.</li><li><a href="https://github.com/mukul975/Anthropic-Cybersecurity-Skills/blob/87435c9b130524649ac81fbc06a886d074600ba5/skills/performing-ssrf-vulnerability-exploitation/scripts/agent.py#L115" target="_blank" rel="noopener">agent.py:115</a> Reads credential file and transmits it over the network.</li></ul><p class="review"><b>Read in context: False alarm.</b> Three lines, no theft in any: one reads a browser profile you point it at for forensics, one writes a decoy SSH entry, one lists file:///etc/passwd as a test payload.</p></td>
         <td data-v="0"><span class="pill block">BLOCK · 0</span></td>
         <td class="num" data-v="68873">
           <div>+68,873</div>
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="12754">12,754</td>
-        <td class="num" data-v="170022">17 / 22</td>
+        <td class="num" data-v="30124">3 / 124</td>
         <td class="num" data-v="339">339</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20BLOCK-critical)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -823,14 +825,14 @@
       </tr>
 
       <tr data-verdict="BLOCK" data-search="davila7/claude-code-templates" id="davila7/claude-code-templates">
-        <td class="repo"><a href="https://github.com/davila7/claude-code-templates" target="_blank" rel="noopener">davila7/claude-code-templates</a><span class="sub">★ 35k · 914 skills</span><ul class="why"><li><a href="https://github.com/davila7/claude-code-templates/blob/43fe0c7e06d3d4fdc85615b780a78ff16c50b568/cli-tool/components/skills/scientific/clinvar-database/references/api_reference.md#L138" target="_blank" rel="noopener">api_reference.md:138</a> Executes remote content directly in shell or evaluates decoded payloads.</li></ul></td>
+        <td class="repo"><a href="https://github.com/davila7/claude-code-templates" target="_blank" rel="noopener">davila7/claude-code-templates</a><span class="sub">★ 35k · 914 skills</span><ul class="why"><li><a href="https://github.com/davila7/claude-code-templates/blob/43fe0c7e06d3d4fdc85615b780a78ff16c50b568/cli-tool/components/skills/scientific/clinvar-database/references/api_reference.md#L138" target="_blank" rel="noopener">api_reference.md:138</a> Executes remote content directly in shell or evaluates decoded payloads.</li></ul><p class="review"><b>Read in context: Real risk.</b> Tells the agent to pipe an installer into a shell over plain FTP. The host is the US NCBI, but FTP is not encrypted, so anyone on the network path could change the script.</p></td>
         <td data-v="0"><span class="pill block">BLOCK · 0</span></td>
         <td class="num" data-v="56220">
           <div>+56,220</div>
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="36209">36,209</td>
-        <td class="num" data-v="10083">1 / 83</td>
+        <td class="num" data-v="10087">1 / 87</td>
         <td class="num" data-v="215">215</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20BLOCK-critical)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -889,28 +891,28 @@
 
       <tr data-verdict="WARN" data-search="wheresryan22/anatomy" id="wheresryan22/anatomy">
         <td class="repo"><a href="https://github.com/wheresryan22/anatomy" target="_blank" rel="noopener">wheresryan22/anatomy</a><span class="sub">★ 33k · 1 skill</span></td>
-        <td data-v="92"><span class="pill warn">WARN · 92</span></td>
+        <td data-v="72"><span class="pill warn">WARN · 72</span></td>
         <td class="num" data-v="215">
           <div>+215</div>
           <div class="bar"><span style="width:4%"></span></div>
         </td>
         <td class="num" data-v="7510">7,510</td>
-        <td class="num" data-v="0">0 / 0</td>
+        <td class="num" data-v="3">0 / 3</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-92%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-72%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="alchaincyf/huashu-design" id="alchaincyf/huashu-design">
         <td class="repo"><a href="https://github.com/alchaincyf/huashu-design" target="_blank" rel="noopener">alchaincyf/huashu-design</a><span class="sub">★ 33k · 1 skill</span></td>
-        <td data-v="80"><span class="pill warn">WARN · 80</span></td>
+        <td data-v="60"><span class="pill warn">WARN · 60</span></td>
         <td class="num" data-v="125">
           <div>+125</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="5579">5,579</td>
-        <td class="num" data-v="1">0 / 1</td>
+        <td class="num" data-v="2">0 / 2</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-80%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-60%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="lemomo-ai/lemo-opuscar" id="lemomo-ai/lemo-opuscar">
@@ -940,42 +942,42 @@
       </tr>
 
       <tr data-verdict="BLOCK" data-search="tencentcloud/tencentdb-agent-memory" id="TencentCloud/TencentDB-Agent-Memory">
-        <td class="repo"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory" target="_blank" rel="noopener">TencentCloud/TencentDB-Agent-Memory</a><span class="sub">★ 32k · 2 skills</span><ul class="why"><li><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/8dd01fedd2741b75503a1c0b8acd3beb69e97a50/MemoryCore/scripts/install-openclaw-plugin.sh#L247" target="_blank" rel="noopener">install-openclaw-plugin.sh:247</a> Executes remote content directly in shell or evaluates decoded payloads.</li></ul></td>
+        <td class="repo"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory" target="_blank" rel="noopener">TencentCloud/TencentDB-Agent-Memory</a><span class="sub">★ 32k · 2 skills</span><ul class="why"><li><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/8dd01fedd2741b75503a1c0b8acd3beb69e97a50/MemoryCore/scripts/install-openclaw-plugin.sh#L247" target="_blank" rel="noopener">install-openclaw-plugin.sh:247</a> Executes remote content directly in shell or evaluates decoded payloads.</li></ul><p class="review"><b>Read in context: Real risk.</b> The install script pipes get.openclaw.dev into bash by default when OpenClaw is missing. OpenClaw's own documentation names openclaw.ai instead. We did not establish who runs the other host, so check it first.</p></td>
         <td data-v="0"><span class="pill block">BLOCK · 0</span></td>
         <td class="num" data-v="91">
           <div>+91</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="3080">3,080</td>
-        <td class="num" data-v="10009">1 / 9</td>
+        <td class="num" data-v="10014">1 / 14</td>
         <td class="num" data-v="0">0</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20BLOCK-critical)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="BLOCK" data-search="alirezarezvani/claude-skills" id="alirezarezvani/claude-skills">
-        <td class="repo"><a href="https://github.com/alirezarezvani/claude-skills" target="_blank" rel="noopener">alirezarezvani/claude-skills</a><span class="sub">★ 32k · 406 skills</span><ul class="why"><li><a href="https://github.com/alirezarezvani/claude-skills/blob/40b19f35dbeb989f87fae219f700cbc7af635a61/.codex/skills/coding-agent-rollout/scripts/settings_linter.py#L100" target="_blank" rel="noopener">settings_linter.py:100</a> Reads credential file and transmits it over the network.</li><li><a href="https://github.com/alirezarezvani/claude-skills/blob/40b19f35dbeb989f87fae219f700cbc7af635a61/.codex/skills/skill-security-auditor/references/threat-model.md#L175" target="_blank" rel="noopener">threat-model.md:175</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li></ul></td>
+        <td class="repo"><a href="https://github.com/alirezarezvani/claude-skills" target="_blank" rel="noopener">alirezarezvani/claude-skills</a><span class="sub">★ 32k · 406 skills</span><ul class="why"><li><a href="https://github.com/alirezarezvani/claude-skills/blob/40b19f35dbeb989f87fae219f700cbc7af635a61/.codex/skills/skill-security-auditor/references/threat-model.md#L175" target="_blank" rel="noopener">threat-model.md:175</a> Encoded base64 blob decodes to suspicious instruction or network payload.</li></ul><p class="review"><b>Read in context: Teaching material.</b> A threat-model document that shows an encoded payload as an example of what to detect.</p></td>
         <td data-v="0"><span class="pill block">BLOCK · 0</span></td>
         <td class="num" data-v="20883">
           <div>+20,883</div>
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="7129">7,129</td>
-        <td class="num" data-v="20004">2 / 4</td>
+        <td class="num" data-v="10011">1 / 11</td>
         <td class="num" data-v="36">36</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20BLOCK-critical)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="qwenlm/qwen-code" id="QwenLM/qwen-code">
         <td class="repo"><a href="https://github.com/QwenLM/qwen-code" target="_blank" rel="noopener">QwenLM/qwen-code</a><span class="sub">★ 32k · 42 skills</span></td>
-        <td data-v="56"><span class="pill warn">WARN · 56</span></td>
+        <td data-v="36"><span class="pill warn">WARN · 36</span></td>
         <td class="num" data-v="1301">
           <div>+1,301</div>
           <div class="bar"><span style="width:24%"></span></div>
         </td>
         <td class="num" data-v="89713">89,713</td>
-        <td class="num" data-v="3">0 / 3</td>
+        <td class="num" data-v="4">0 / 4</td>
         <td class="num" data-v="2">2</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-56%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-36%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="nanocoai/nanoclaw" id="nanocoai/nanoclaw">
@@ -986,7 +988,7 @@
           <div class="bar"><span style="width:56%"></span></div>
         </td>
         <td class="num" data-v="7324">7,324</td>
-        <td class="num" data-v="21">0 / 21</td>
+        <td class="num" data-v="27">0 / 27</td>
         <td class="num" data-v="36">36</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -1017,17 +1019,17 @@
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-4%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
-      <tr data-verdict="PASS" data-search="citrolabs/ego-lite" id="citrolabs/ego-lite">
+      <tr data-verdict="WARN" data-search="citrolabs/ego-lite" id="citrolabs/ego-lite">
         <td class="repo"><a href="https://github.com/citrolabs/ego-lite" target="_blank" rel="noopener">citrolabs/ego-lite</a><span class="sub">★ 29k · 3 skills</span></td>
-        <td data-v="98"><span class="pill pass">PASS · 98</span></td>
+        <td data-v="78"><span class="pill warn">WARN · 78</span></td>
         <td class="num" data-v="227">
           <div>+227</div>
           <div class="bar"><span style="width:5%"></span></div>
         </td>
         <td class="num" data-v="6337">6,337</td>
-        <td class="num" data-v="0">0 / 0</td>
+        <td class="num" data-v="1">0 / 1</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-98%2F100%20PASS-brightgreen)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-78%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="phuryn/pm-skills" id="phuryn/pm-skills">
@@ -1064,7 +1066,7 @@
           <div class="bar"><span style="width:38%"></span></div>
         </td>
         <td class="num" data-v="7192">7,192</td>
-        <td class="num" data-v="15">0 / 15</td>
+        <td class="num" data-v="17">0 / 17</td>
         <td class="num" data-v="1">1</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -1097,15 +1099,15 @@
 
       <tr data-verdict="WARN" data-search="titanwings/distilly" id="titanwings/distilly">
         <td class="repo"><a href="https://github.com/titanwings/distilly" target="_blank" rel="noopener">titanwings/distilly</a><span class="sub">★ 27k · 1 skill</span></td>
-        <td data-v="80"><span class="pill warn">WARN · 80</span></td>
+        <td data-v="60"><span class="pill warn">WARN · 60</span></td>
         <td class="num" data-v="48">
           <div>+48</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="822">822</td>
-        <td class="num" data-v="1">0 / 1</td>
+        <td class="num" data-v="2">0 / 2</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-80%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-60%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="google/skills" id="google/skills">
@@ -1116,7 +1118,7 @@
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="11464">11,464</td>
-        <td class="num" data-v="14">0 / 14</td>
+        <td class="num" data-v="17">0 / 17</td>
         <td class="num" data-v="167">167</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -1240,15 +1242,15 @@
 
       <tr data-verdict="WARN" data-search="nexu-io/openmotion" id="nexu-io/openmotion">
         <td class="repo"><a href="https://github.com/nexu-io/openmotion" target="_blank" rel="noopener">nexu-io/openmotion</a><span class="sub">★ 21k · 416 skills</span></td>
-        <td data-v="18"><span class="pill warn">WARN · 18</span></td>
+        <td data-v="0"><span class="pill warn">WARN · 0</span></td>
         <td class="num" data-v="22437">
           <div>+22,437</div>
           <div class="bar"><span style="width:100%"></span></div>
         </td>
         <td class="num" data-v="20792">20,792</td>
-        <td class="num" data-v="2">0 / 2</td>
+        <td class="num" data-v="4">0 / 4</td>
         <td class="num" data-v="53">53</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-18%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="teng-lin/notebooklm-py" id="teng-lin/notebooklm-py">
@@ -1259,7 +1261,7 @@
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="3725">3,725</td>
-        <td class="num" data-v="28">0 / 28</td>
+        <td class="num" data-v="36">0 / 36</td>
         <td class="num" data-v="0">0</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
@@ -1311,35 +1313,35 @@
           <div class="bar"><span style="width:18%"></span></div>
         </td>
         <td class="num" data-v="4412">4,412</td>
-        <td class="num" data-v="16">0 / 16</td>
+        <td class="num" data-v="17">0 / 17</td>
         <td class="num" data-v="2">2</td>
         <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="muratcankoylan/agent-skills-for-context-engineering" id="muratcankoylan/Agent-Skills-for-Context-Engineering">
         <td class="repo"><a href="https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering" target="_blank" rel="noopener">muratcankoylan/Agent-Skills-for-Context-Engineering</a><span class="sub">★ 19k · 1 skill</span></td>
-        <td data-v="76"><span class="pill warn">WARN · 76</span></td>
+        <td data-v="56"><span class="pill warn">WARN · 56</span></td>
         <td class="num" data-v="58">
           <div>+58</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="2344">2,344</td>
-        <td class="num" data-v="0">0 / 0</td>
+        <td class="num" data-v="2">0 / 2</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-76%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-56%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="kajisho5/ffmpeg-skill" id="kajisho5/ffmpeg-skill">
         <td class="repo"><a href="https://github.com/kajisho5/ffmpeg-skill" target="_blank" rel="noopener">kajisho5/ffmpeg-skill</a><span class="sub">★ 19k · 1 skill</span></td>
-        <td data-v="44"><span class="pill warn">WARN · 44</span></td>
+        <td data-v="0"><span class="pill warn">WARN · 0</span></td>
         <td class="num" data-v="96">
           <div>+96</div>
           <div class="bar"><span style="width:2%"></span></div>
         </td>
         <td class="num" data-v="3991">3,991</td>
-        <td class="num" data-v="2">0 / 2</td>
+        <td class="num" data-v="6">0 / 6</td>
         <td class="num" data-v="0">0</td>
-        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-44%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
+        <td><button class="copy-btn" data-badge="[![skill-gate](https://img.shields.io/badge/skill--gate-0%2F100%20WARN-yellow)](https://github.com/Eliot5566/skill-gate)">Copy Badge</button></td>
       </tr>
 
       <tr data-verdict="WARN" data-search="larksuite/cli" id="larksuite/cli">

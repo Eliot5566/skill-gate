@@ -259,6 +259,7 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
       let text = '';
       let sizeBytes = 0;
       let isExecutable = false;
+      let unreadable = false;
       try {
         const fstat = fs.statSync(f.fullPath);
         sizeBytes = fstat.size;
@@ -275,9 +276,9 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
           text = buffer.toString('utf8');
         }
       } catch {
-        // ignore broken symlink or unreadable file
+        unreadable = true; // broken symlink or no permission: reported in the scan coverage
       }
-      return { ...f, buffer, sizeBytes, isBinary, isSafeStaticAsset, hasExecMagic, isShebang, isExecutable, text };
+      return { ...f, buffer, sizeBytes, isBinary, isSafeStaticAsset, hasExecMagic, isShebang, isExecutable, unreadable, text };
     });
 
     // Mirror identity covers every file in the skill folder, not just SKILL.md: a mirror with an

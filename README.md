@@ -18,7 +18,7 @@ Use it in place of `npx skills add`. A clean scan installs right away, `WARN` wa
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 
-> **We scanned the 100 most-starred skill repos: 11,680 skills, 18 PASS, 76 WARN, 6 BLOCK.** 18 of the 100 have more skill descriptions than Claude Code can list, even at a 1M context. [See the leaderboard →](https://eliot5566.github.io/skill-gate/)
+> **We scanned the 100 most-starred skill repos: 11,680 skills, 17 PASS, 77 WARN, 6 BLOCK.** 18 of the 100 have more skill descriptions than Claude Code can list, even at a 1M context. [See the leaderboard →](https://eliot5566.github.io/skill-gate/)
 
 ## Three ways to use it
 
@@ -96,8 +96,43 @@ Every scan answers both before anything is installed. This is `obsidianmd/obsidi
 ```
 
 - **Every turn** is what you pay for having the skill installed, used or not. **When it runs** is added once you use it, and stays in the conversation.
-- **Break-even:** the skill is worth it when it saves you more than that number in retries and explaining. A scan cannot measure the benefit. To measure it, run a few of your own tasks with and without the skill; Anthropic's [`skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) compares pass rate and tokens for you.
+- **Break-even:** the skill is worth it when it saves you more than that number in retries and explaining. A scan cannot measure the benefit. Anthropic's [`skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) compares pass rate and tokens for you.
 - **At a 200K context, Claude Code's built-in skills already fill the default listing budget**, so skills you add are listed by name only and rarely trigger on their own. Set [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction) to `0.02` or more, or use a 1M context.
+
+### Measure it: the same conversation, with and without the skill
+
+`measure` sends one prompt through your own Claude Code three times: without the skill, with it installed, and with it used.
+
+```text
+$ npx @eliot5566/skill-gate measure obsidianmd/obsidian-skills --skill json-canvas
+
+[SAME PROMPT, WITH AND WITHOUT]          Input tokens  Extra
+  Without the skill                      4,842
+  Installed, not used                    4,891  +49 (+1%), +241 characters
+  Installed and used (json-canvas)       7,418  +2,576 (+53%), +8,962 characters
+```
+
+- **By default it is free and stays on your machine.** Claude Code talks to a stand-in server, so the size of the request is exact and the tokens are estimated.
+- **`--live` uses Claude's own token count.** It makes three real requests with your Claude Code sign-in, which use your quota.
+- **`--live --task "<a task you really do>" --runs 5`** also runs that task on both sides and shows the median, the range, the cost, how often Claude used the skill, and whether the difference is larger than the variation between runs.
+- **`--out result.json`** saves every number, the Claude Code version, the model and a hash of the skill, so someone else can check your result.
+- It refuses skills that scan as `BLOCK`. Claude gets no shell and no web access during the test, so tokens spent on running a skill's scripts are not included. It counts tokens, not quality.
+
+---
+
+## Can you trust the verdict?
+
+We measured it on labelled skills from public research data sets, half of them kept aside while the rules were written:
+
+| | Flagged | BLOCK | Nothing found |
+|---|---:|---:|---:|
+| Malicious, same collections as the training half (1,938) | **75.4%** | 28.0% | 24.6% |
+| Malicious, collections never looked at (1,019) | **7.9%** | 0.9% | 92.1% |
+| Harmless (2,027) | 20.8% | **0.4%** | 79.2% |
+
+A `BLOCK` is rarely wrong about a harmless skill. **A `PASS` is not proof of safety:** harmful advice written in ordinary words has no pattern to match, and the second row shows it. [Method, data and how to repeat it →](benchmarks/SECURITY-EVAL.md)
+
+Each finding shows the matched text with its file and line. Each report says how many files were read, which were not, and the hash and commit it applies to. For the 100 popular repos we read every `BLOCK` in context and [published what we found](benchmarks/reviews.json).
 
 ---
 
@@ -107,14 +142,14 @@ Every scan answers both before anything is installed. This is `obsidianmd/obsidi
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | `mattpocock/skills` | 39 | 728 | 2,919 | 0 / 1 | 3 | WARN · 80 |
 | `obra/superpowers` | 15 | 531 | 4,575 | 0 / 0 | 1 | WARN · 96 |
-| `anthropics/skills` | 20 | 2,011 | 27,431 | 0 / 4 | 0 | WARN · 20 |
+| `anthropics/skills` | 20 | 2,011 | 27,431 | 0 / 5 | 0 | WARN · 0 |
 | `pbakaus/impeccable` | 1 | 121 | 1,668 | 0 / 0 | 0 | WARN · 90 |
-| `cloudflare/security-audit-skill` | 2 | 197 | 8,409 | 0 / 0 | 1 | WARN · 98 |
-| `mvanhorn/last30days-skill` | 1 | 16 | 6,594 | 0 / 6 | 0 | WARN · 40 |
+| `cloudflare/security-audit-skill` | 2 | 197 | 8,409 | 0 / 3 | 1 | WARN · 58 |
+| `mvanhorn/last30days-skill` | 1 | 16 | 6,594 | 0 / 9 | 0 | WARN · 20 |
 | `obsidianmd/obsidian-skills` | 7 | 377 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
-| `github/awesome-copilot` | 491 | 35,601 | 66,032 | 0 / 23 | 120 | WARN · 0 |
+| `github/awesome-copilot` | 491 | 35,601 | 66,032 | 0 / 26 | 120 | WARN · 0 |
 | `vercel-labs/agent-skills` | 9 | 638 | 3,900 | 0 / 0 | 1 | WARN · 76 |
-| `sickn33/agentic-awesome-skills` | 3,824 | 133,535 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
+| `sickn33/agentic-awesome-skills` | 3,824 | 133,535 | 19,826 | 8 / 146 | 3,478 | **BLOCK · 0** |
 
 Scanned on 2026-12-23. The [leaderboard](https://eliot5566.github.io/skill-gate/) has all 100 repos and links every `BLOCK` to its line. Scanned against an empty fleet (your installed skills do not affect these numbers). How to read it:
 
@@ -129,7 +164,7 @@ Scanned on 2026-12-23. The [leaderboard](https://eliot5566.github.io/skill-gate/
 
 ### Token accuracy
 
-- **What is counted** was checked against the requests Claude Code 2.1.357 sends. For the seven skills above, skill-gate and the real request both give 1,890 characters. Repeat it with your own skills and version: `node scripts/measure-claude-listing.mjs <folder>`. It talks only to a stand-in server on your machine.
+- **What is counted** was checked against the requests Claude Code 2.1.357 sends. For the seven skills above, skill-gate and the real request both give 1,890 characters. Repeat it with your own skills and version: `skill-gate measure <folder>`.
 - **How it is counted** is an estimate. Against `tiktoken` `o200k_base` on 63 public skill repos (9,380 skills, December 2026), the repo totals for L1 were 3% low overall: 38 repos were within ±6%, and 9 were off by 10-22%, nearly all too low. For L2, 49 of the 63 were within ±4%.
 - **Claude's own tokenizer is not public** and may count more than `o200k_base`, so your bill can be higher. In Claude Code, `/context` shows what it counts after an install.
 - **Earlier versions overstated L1**, typically by about 23%, because they assumed 18 tokens of overhead per skill. Fixed in 0.7.0.
@@ -161,12 +196,16 @@ npx @eliot5566/skill-gate --local-only
 #    still security-scanned. --dedup-by-name also folds same-name skills that live in different folders.
 npx @eliot5566/skill-gate owner/repo --dedup-by-name
 
-# 5. Generate a README trust badge for your own skill repo
+# 5. Measure the extra tokens of the same prompt with and without a skill (add --live for Claude's own count)
+npx @eliot5566/skill-gate measure owner/repo --skill my-skill
+
+# 6. Generate a README trust badge for your own skill repo
 npx @eliot5566/skill-gate . --offline --badge
 ```
 
 ## Security & Token Rules
 
+- **Behavior** (new in 0.7.0): remote shells and decode-and-run code (`SG-EXEC-01..04`), miners (`SG-MINE-01`), services and startup entries (`SG-PERS-01`), raised privileges (`SG-PRIV-01`), security tools turned off (`SG-EVADE-01`), bare IP addresses and paste sites (`SG-NET-01/02`), wiped folders (`SG-DEST-01`), agent and wallet credentials (`SG-CRED-02`), steps hidden from the user, dropped safety rules and look-alike letters (`SG-INJ-03..05`).
 - **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, vendored `node_modules`/`.venv` reported, and defensive security-doc calibration.
 - **3-Layer Token Budget** (`L1` always-on startup tax, `L2` activation body, `L3` on-demand refs + `L3-DATA-BLOAT` > 25K warning). Pass `--exact` to use local `tiktoken` (`o200k_base`) when installed.
 - **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). It compares words in names and descriptions, not meaning. Installed skills are read from the `skills` folders of `.claude`, `.agents`, `.codex`, `.cursor` and `.gemini`, in your home folder and in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). The "Before" total counts only skills Claude Code loads; skills only other agents load are shown on a separate line. Re-scanning a skill you already have installed shows `SAME` instead of a collision.
@@ -174,7 +213,7 @@ npx @eliot5566/skill-gate . --offline --badge
 
 ## What it does not do
 
-- It is a static scan for known patterns. `PASS` means none was found, not that the skill is proven safe.
+- It is a static scan for known patterns. `PASS` means none was found, not that the skill is proven safe. See [how often it is wrong](#can-you-trust-the-verdict).
 - `add` scans the repo and then `npx skills add` downloads it again, so a commit pushed in between is not covered. To rule that out, clone the repo and run `add` on the local folder.
 - Skills installed through plugins are not part of `--local-only`.
 

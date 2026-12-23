@@ -8,7 +8,7 @@ export const LISTING_CHAR_CAP = 1536;
 
 /**
  * Listing budget as Claude Code 2.1.357 applies it, measured from the requests it sends
- * (scripts/measure-claude-listing.mjs). The documented 1% of the context window came out at about 3 characters
+ * (captured the way src/measure.mjs does). The documented 1% of the context window came out at about 3 characters
  * per token. Claude Code's own skills use about 5,400 characters and keep their descriptions, so at 200K there
  * is no room left: even one added skill with a 59-character description was listed by name only.
  */

@@ -23,6 +23,13 @@ function padRight(str, len) {
   return s.length >= len ? s : s + ' '.repeat(len - s.length);
 }
 
+/** The matched text comes from an untrusted file: spell out characters that could hide text or control the terminal. */
+export function safeEvidence(text, max = 110) {
+  const shown = [...String(text || '').trim()].slice(0, max)
+    .map(ch => (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/u.test(ch) && ch !== '\t' ? `<U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>` : ch)).join('');
+  return shown.length > max * 2 ? `${shown.slice(0, max * 2)}…` : shown;
+}
+
 /** One plain-language line under the verdict: what the result means and what to do next. */
 export function verdictHint(report) {
   if (report.verdict === 'BLOCK') {
@@ -34,7 +41,7 @@ export function verdictHint(report) {
   return report.target.skillsCount > 0
     ? report.summary.counts.LOW > 0
       ? '→ No known attack pattern found, only LOW spec notes. A static scan cannot prove a skill is safe.'
-      : '→ No known attack pattern found. A static scan cannot prove a skill is safe.'
+      : '→ No known attack pattern found. That is not proof of safety: attacks written as ordinary-looking advice get past any pattern scan.'
     : '→ Nothing to report.';
 }
 
@@ -85,10 +92,20 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
       const loc = f.line > 0 ? `${f.file}:${f.line}` : f.file;
       lines.push(`  ${c(sevColor, padRight(f.severity, 8), useColor)} ${padRight(f.ruleId, 11)} ${loc}`);
       lines.push(`           ${f.message}`);
+      if (f.evidence) lines.push(`           ${c('dim', `Found: ${safeEvidence(f.evidence)}`, useColor)}`);
       if (f.remediation) {
         lines.push(`           ${c('dim', `→ ${f.remediation}`, useColor)}`);
       }
     }
+  }
+  const cov = report.coverage;
+  if (cov) {
+    const notRead = [
+      cov.binaryFiles ? `${fmtNum(cov.binaryFiles)} binary file(s) checked by type only` : '',
+      cov.unreadableFiles ? `${fmtNum(cov.unreadableFiles)} file(s) could not be opened` : '',
+      cov.skippedFolders ? `${fmtNum(cov.skippedFolders)} dependency folder(s) skipped` : ''
+    ].filter(Boolean);
+    lines.push(`  ${c('dim', `Read ${fmtNum(cov.textFiles)} of ${fmtNum(cov.files)} files${notRead.length ? ` (${notRead.join(', ')})` : ''}. Content hash ${cov.contentSha256.slice(0, 12)}${cov.commit ? `, commit ${cov.commit.slice(0, 12)}` : ''}.`, useColor)}`);
   }
   if (counts.INFO > 0) {
     lines.push(`  ${c('dim', `${counts.INFO} informational note(s) not shown (listed in --json).`, useColor)}`);

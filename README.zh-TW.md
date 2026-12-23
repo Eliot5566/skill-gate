@@ -18,7 +18,7 @@ npx @eliot5566/skill-gate add owner/repo -g
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 
-> **我們掃了星數最高的 100 個 skill repo：共 11,680 個 skill，18 個 PASS、76 個 WARN、6 個 BLOCK。** 其中 18 個 repo 的 skill 描述總量，就算用 1M context，Claude Code 也列不下。[看排行榜 →](https://eliot5566.github.io/skill-gate/)
+> **我們掃了星數最高的 100 個 skill repo：共 11,680 個 skill，17 個 PASS、77 個 WARN、6 個 BLOCK。** 其中 18 個 repo 的 skill 描述總量，就算用 1M context，Claude Code 也列不下。[看排行榜 →](https://eliot5566.github.io/skill-gate/)
 
 ## 三種用法
 
@@ -96,8 +96,43 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 ```
 
 - **Every turn** 是裝著就要付的成本，不管有沒有用到。**When it runs** 是用到時才加上去，之後會留在對話裡。
-- **損益平衡點：** skill 幫你省下的重試和解釋，超過這個數字才划算。掃描無法測量效益。想實際測量，請拿幾個自己的任務，比較有裝和沒裝的結果；Anthropic 的 [`skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) 可以幫你比較通過率和 token。
+- **損益平衡點：** skill 幫你省下的重試和解釋，超過這個數字才划算。掃描無法測量效益。Anthropic 的 [`skill-creator`](https://github.com/anthropics/skills/tree/main/skills/skill-creator) 可以幫你比較通過率和 token。
 - **在 200K context 下，Claude Code 內建的 skill 已經用完預設的清單額度**，所以你加裝的 skill 只會列出名稱，很少會自動觸發。請把 [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction) 設成 `0.02` 以上，或改用 1M context。
+
+### 實際量一次：同一段對話，有裝和沒裝差多少
+
+`measure` 用你自己的 Claude Code 送出同一句話三次：沒裝 skill、裝了沒用到、裝了並使用。
+
+```text
+$ npx @eliot5566/skill-gate measure obsidianmd/obsidian-skills --skill json-canvas
+
+[SAME PROMPT, WITH AND WITHOUT]          Input tokens  Extra
+  Without the skill                      4,842
+  Installed, not used                    4,891  +49 (+1%), +241 characters
+  Installed and used (json-canvas)       7,418  +2,576 (+53%), +8,962 characters
+```
+
+- **預設免費，而且全程在你的電腦上。** Claude Code 連到本機的替身伺服器，所以請求的大小是精確值，token 是估算值。
+- **`--live` 使用 Claude 自己回報的 token 數。** 它會用你的 Claude Code 登入送出三次真實請求，會用到你的額度。
+- **`--live --task "<你真的會做的任務>" --runs 5`** 會再把同一個任務兩邊各跑幾次，列出中位數、範圍、費用、Claude 用到 skill 的次數，並說明差異是否大於每次執行之間的波動。
+- **`--out result.json`** 會存下所有數字、Claude Code 版本、模型和 skill 的雜湊值，讓別人可以核對你的結果。
+- 掃描結果是 `BLOCK` 的 skill 不會執行。測試時 Claude 不能執行指令或上網，所以不包含執行 skill 腳本所花的 token。它只算 token，不評比品質。
+
+---
+
+## 這個判定可以相信嗎？
+
+我們用公開研究資料集裡已標註的 skill 測量，其中一半在寫規則時先保留不看：
+
+| | 有標出 | BLOCK | 沒找到問題 |
+|---|---:|---:|---:|
+| 惡意，和訓練用的一半來自相同來源（1,938） | **75.4%** | 28.0% | 24.6% |
+| 惡意，來自完全沒看過的來源（1,019） | **7.9%** | 0.9% | 92.1% |
+| 無害（2,027） | 20.8% | **0.4%** | 79.2% |
+
+無害的 skill 很少被判成 `BLOCK`。**但 `PASS` 不是安全證明：** 用普通文字寫成的有害建議沒有特徵可以比對，第二列就是這個限制。[方法、資料和重現步驟 →](benchmarks/SECURITY-EVAL.md)
+
+每一項發現都會列出命中的原文、檔案和行號。每份報告都會寫明讀了幾個檔案、哪些沒讀，以及對應的雜湊值和 commit。熱門的 100 個 repo 中，每一個 `BLOCK` 我們都讀過前後文，並[公開檢查結果](benchmarks/reviews.json)。
 
 ---
 
@@ -107,14 +142,14 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | `mattpocock/skills` | 39 | 728 | 2,919 | 0 / 1 | 3 | WARN · 80 |
 | `obra/superpowers` | 15 | 531 | 4,575 | 0 / 0 | 1 | WARN · 96 |
-| `anthropics/skills` | 20 | 2,011 | 27,431 | 0 / 4 | 0 | WARN · 20 |
+| `anthropics/skills` | 20 | 2,011 | 27,431 | 0 / 5 | 0 | WARN · 0 |
 | `pbakaus/impeccable` | 1 | 121 | 1,668 | 0 / 0 | 0 | WARN · 90 |
-| `cloudflare/security-audit-skill` | 2 | 197 | 8,409 | 0 / 0 | 1 | WARN · 98 |
-| `mvanhorn/last30days-skill` | 1 | 16 | 6,594 | 0 / 6 | 0 | WARN · 40 |
+| `cloudflare/security-audit-skill` | 2 | 197 | 8,409 | 0 / 3 | 1 | WARN · 58 |
+| `mvanhorn/last30days-skill` | 1 | 16 | 6,594 | 0 / 9 | 0 | WARN · 20 |
 | `obsidianmd/obsidian-skills` | 7 | 377 | 4,620 | 0 / 0 | 0 | **PASS · 100** |
-| `github/awesome-copilot` | 491 | 35,601 | 66,032 | 0 / 23 | 120 | WARN · 0 |
+| `github/awesome-copilot` | 491 | 35,601 | 66,032 | 0 / 26 | 120 | WARN · 0 |
 | `vercel-labs/agent-skills` | 9 | 638 | 3,900 | 0 / 0 | 1 | WARN · 76 |
-| `sickn33/agentic-awesome-skills` | 3,824 | 133,535 | 19,826 | 9 / 112 | 3,478 | **BLOCK · 0** |
+| `sickn33/agentic-awesome-skills` | 3,824 | 133,535 | 19,826 | 8 / 146 | 3,478 | **BLOCK · 0** |
 
 掃描日期 2026-12-23。[排行榜](https://eliot5566.github.io/skill-gate/)列出全部 100 個 repo，每個 `BLOCK` 都連到對應的那一行。以空的已安裝清單掃描（你自己裝了哪些 skills 不影響這些數字）。怎麼解讀：
 
@@ -129,7 +164,7 @@ npx @eliot5566/skill-gate add owner/repo -g     # 先掃描，安全才安裝
 
 ### Token 準確度
 
-- **算了哪些內容**，已和 Claude Code 2.1.357 實際送出的請求核對。上面那 7 個 skill，skill-gate 和真實請求都是 1,890 個字元。你可以用自己的 skill 和版本重做：`node scripts/measure-claude-listing.mjs <資料夾>`。它只會連到你電腦上的替代伺服器。
+- **算了哪些內容**，已和 Claude Code 2.1.357 實際送出的請求核對。上面那 7 個 skill，skill-gate 和真實請求都是 1,890 個字元。你可以用自己的 skill 和版本重做：`skill-gate measure <資料夾>`。它只會連到你電腦上的替代伺服器。
 - **換算成多少 token** 是估計值。在 63 個公開 skill repo（9,380 個 skill，2026 年 12 月）上和 `tiktoken` `o200k_base` 對照，L1 整體低估 3%：38 個 repo 誤差在 ±6% 內，9 個誤差 10-22%，幾乎都是低估。L2 有 49 個 repo 在 ±4% 內。
 - **Claude 自己的 tokenizer 沒有公開**，可能算得比 `o200k_base` 多，所以實際用量可能更高。安裝後可以在 Claude Code 用 `/context` 看它計算的數字。
 - **舊版高估了 L1**，通常高約 23%，因為每個 skill 都多加了 18 個 token 的外框成本。0.7.0 已修正。
@@ -161,12 +196,16 @@ npx @eliot5566/skill-gate --local-only
 #    --dedup-by-name 也會合併放在不同資料夾、但同名的 skills。
 npx @eliot5566/skill-gate owner/repo --dedup-by-name
 
-# 5. 為你自己的 skill repo 產生 README 信任徽章
+# 5. 測量同一句話有裝和沒裝 skill 的 token 差距（加上 --live 使用 Claude 自己的計數）
+npx @eliot5566/skill-gate measure owner/repo --skill my-skill
+
+# 6. 為你自己的 skill repo 產生 README 信任徽章
 npx @eliot5566/skill-gate . --offline --badge
 ```
 
 ## 安全與 Token 規則
 
+- **行為規則**（0.7.0 新增）：遠端 shell 與解碼後執行（`SG-EXEC-01..04`）、挖礦（`SG-MINE-01`）、服務與開機啟動（`SG-PERS-01`）、提升權限（`SG-PRIV-01`）、關閉安全防護（`SG-EVADE-01`）、直接連 IP 與貼文網站（`SG-NET-01/02`）、清空資料夾（`SG-DEST-01`）、agent 與錢包憑證（`SG-CRED-02`）、對使用者隱藏步驟、關閉安全規則與形似字母（`SG-INJ-03..05`）。
 - **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描、回報打包進來的 `node_modules`/`.venv`，以及針對防禦性安全文件的校準。
 - **三層 Token 預算**（`L1` 啟動時永遠要付的成本、`L2` 啟用時的本文、`L3` 按需載入的參考檔，加上超過 25K 的 `L3-DATA-BLOAT` 警告）。加上 `--exact` 可在有安裝 `tiktoken` 時改用本機 `o200k_base`。
 - **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。比對的是名稱和描述中的用詞，不是語意。已安裝的 skills 從 `.claude`、`.agents`、`.codex`、`.cursor`、`.gemini` 底下的 `skills` 資料夾讀取，包含家目錄，以及目前資料夾往上到 repo 根目錄。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。「Before」總量只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
@@ -174,7 +213,7 @@ npx @eliot5566/skill-gate . --offline --badge
 
 ## 它做不到的事
 
-- 這是針對已知手法的靜態掃描。`PASS` 代表沒找到，不代表證明安全。
+- 這是針對已知手法的靜態掃描。`PASS` 代表沒找到，不代表證明安全。請看[它多常判斷錯誤](#這個判定可以相信嗎)。
 - `add` 掃描完之後，`npx skills add` 會再下載一次 repo，所以兩次之間推上去的 commit 不在保護範圍內。要排除這個可能，請先 clone，再對本機資料夾執行 `add`。
 - 透過 plugin 安裝的 skills 不包含在 `--local-only` 裡。
 

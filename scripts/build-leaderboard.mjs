@@ -41,6 +41,16 @@ const listingRoom = CLAUDE_LISTING.budgetChars['1M'] - CLAUDE_LISTING.builtInCha
 const overBudget = rows.filter(r => r.listingChars > listingRoom).length;
 const stars = n => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const description = `${rows.length} most-starred Agent Skill repos, scanned for hidden instructions, credential theft, remote code and token cost: ${count('PASS')} PASS, ${count('WARN')} WARN, ${count('BLOCK')} BLOCK.`;
+// Notes from reading each BLOCK in context. They hold for one commit: after a rescan of newer code the note is dropped.
+const { reviews } = JSON.parse(fs.readFileSync(path.join(root, 'benchmarks', 'reviews.json'), 'utf8'));
+const REVIEW_LABEL = { teaching: 'Teaching material', 'false-alarm': 'False alarm', 'real-risk': 'Real risk' };
+const reviewHtml = r => {
+  if (r.verdict !== 'BLOCK') return '';
+  const v = reviews[r.repo];
+  return v?.commit === r.commit
+    ? `<p class="review"><b>Read in context: ${REVIEW_LABEL[v.result]}.</b> ${escapeHtml(v.note)}</p>`
+    : '<p class="review"><b>Not read in context yet.</b> Open the lines above before you judge.</p>';
+};
 const criticalHtml = r => (r.critical?.length
   ? `<ul class="why">${r.critical.slice(0, 3).map(f => `<li><a href="https://github.com/${escapeHtml(r.repo)}/blob/${r.commit}/${escapeHtml(f.path.split('/').map(encodeURIComponent).join('/'))}${f.line ? `#L${f.line}` : ''}" target="_blank" rel="noopener">${escapeHtml(f.path.split('/').pop())}:${f.line}</a> ${escapeHtml(f.message)}</li>`).join('')}</ul>`
   : '');
@@ -51,7 +61,7 @@ const tableRowsHtml = rows.map(r => {
   const md = escapeHtml(badgeMd(r));
   return `
       <tr data-verdict="${escapeHtml(r.verdict)}" data-search="${escapeHtml(r.repo.toLowerCase())}" id="${escapeHtml(r.repo)}">
-        <td class="repo"><a href="https://github.com/${escapeHtml(r.repo)}" target="_blank" rel="noopener">${escapeHtml(r.repo)}</a><span class="sub">★ ${stars(r.stars)} · ${r.skillsCount.toLocaleString('en-US')} skill${r.skillsCount === 1 ? '' : 's'}</span>${criticalHtml(r)}</td>
+        <td class="repo"><a href="https://github.com/${escapeHtml(r.repo)}" target="_blank" rel="noopener">${escapeHtml(r.repo)}</a><span class="sub">★ ${stars(r.stars)} · ${r.skillsCount.toLocaleString('en-US')} skill${r.skillsCount === 1 ? '' : 's'}</span>${criticalHtml(r)}${reviewHtml(r)}</td>
         <td data-v="${r.score}"><span class="pill ${pillClass}">${escapeHtml(r.verdict)} · ${r.score}</span></td>
         <td class="num" data-v="${r.l1StartupTokens}">
           <div>+${Number(r.l1StartupTokens || 0).toLocaleString('en-US')}</div>
@@ -121,6 +131,7 @@ const html = `<!doctype html>
   .copy-btn { background: #1c2538; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 0.78rem; cursor: pointer; }
   .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
   .why { margin: 8px 0 0; padding-left: 16px; max-width: 440px; font-size: 0.78rem; color: var(--muted); }
+  .review { margin: 8px 0 0; max-width: 440px; font-size: 0.78rem; }
   .repo .why a { font-weight: 400; overflow-wrap: anywhere; }
   th button { all: unset; cursor: pointer; }
   th button:hover, th button:focus-visible { color: var(--accent); text-decoration: underline; }
@@ -146,7 +157,8 @@ const html = `<!doctype html>
     <div class="kpi"><div class="label">Too big for Claude Code's skill listing, even at 1M context</div><div class="val">${overBudget} of ${rows.length}</div></div>
   </section>
 
-  <p class="note"><b>WARN means "read these lines first", not "malware".</b> BLOCK means a line matches a known attack pattern. Security-training packs that ship real payloads end up there too, so follow the link and judge for yourself. A static scan cannot prove that a repo is safe or malicious.</p>
+  <p class="note"><b>WARN means "read these lines first", not "malware".</b> BLOCK means a line matches a known attack pattern. Security-training packs that ship real payloads end up there too, so we read every BLOCK in context and say what we found. A static scan cannot prove that a repo is safe or malicious.</p>
+  <p class="note"><b>How often is it wrong?</b> On labelled skills kept aside while the rules were written, it flags 75% of malicious ones and says BLOCK for 0.4% of harmless ones. On collections of attacks it had never seen, it flags only 8%. <a href="https://github.com/Eliot5566/skill-gate/blob/main/benchmarks/SECURITY-EVAL.md">Method and data</a>.</p>
 
   <div class="controls">
     <input id="q" type="search" placeholder="Filter repositories (e.g. obsidian, anthropics, security)..." />

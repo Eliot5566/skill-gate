@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Scan the candidate repos and write benchmarks/leaderboard.json with the first --top repos that contain a SKILL.md.
-// Usage: node scripts/run-benchmark.mjs [--top 100] [--jobs 6] [--candidates <json>] [--out <json>] [--reports-dir <dir>]
+// Usage: node scripts/run-benchmark.mjs [--top 100] [--jobs 6] [--candidates <json>] [--out <json>] [--reports-dir <dir>] [--repos-dir <dir>]
 // Zero dependencies: shallow-clones with the system git and deletes each clone after its scan.
+// --repos-dir keeps the clones and reuses them, to compare two scanner versions on the same commits.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { VERSION } from '../src/index.mjs';
+import { safeEvidence } from '../src/reporter.mjs';
 
 const run = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,8 +21,9 @@ const top = Number(opt('--top', '100'));
 const jobs = Number(opt('--jobs', '6'));
 const outPath = opt('--out', path.join(root, 'benchmarks', 'leaderboard.json'));
 const reportsDir = opt('--reports-dir', null);
+const reposDir = opt('--repos-dir', null);
 const candidates = JSON.parse(fs.readFileSync(opt('--candidates', path.join(root, 'benchmarks', 'candidates.json')), 'utf8'));
-if (reportsDir) fs.mkdirSync(reportsDir, { recursive: true });
+for (const d of [reportsDir, reposDir]) if (d) fs.mkdirSync(d, { recursive: true });
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-gate-bench-'));
 // Compare against an empty fleet so results do not depend on skills installed on this machine.
@@ -28,9 +31,9 @@ const emptyFleet = path.join(work, 'empty-fleet');
 fs.mkdirSync(emptyFleet);
 
 async function scan({ repo, stars }) {
-  const dir = path.join(work, repo.replace('/', '__'));
+  const dir = path.join(reposDir || work, repo.replace('/', '__'));
   try {
-    await run('git', ['clone', '--depth', '1', '--quiet', `https://github.com/${repo}.git`, dir],
+    if (!fs.existsSync(path.join(dir, '.git'))) await run('git', ['clone', '--depth', '1', '--quiet', `https://github.com/${repo}.git`, dir],
       { timeout: 240_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' } });
     const commit = (await run('git', ['-C', dir, 'rev-parse', 'HEAD'])).stdout.trim();
     // The CLI exits 1/2 on WARN/BLOCK, which execFile reports as an error that still carries stdout.
@@ -54,12 +57,12 @@ async function scan({ repo, stars }) {
       dataBloatCount: json.tokens.dataBloatWarnings.length,
       collisionCount: json.collisionsTotal,
       // Enough to check every BLOCK by hand, and to link it on the leaderboard.
-      critical: json.findings.filter(f => f.severity === 'CRITICAL').slice(0, 5).map(f => ({ rule: f.ruleId, path: f.path, line: f.line, message: f.message }))
+      critical: json.findings.filter(f => f.severity === 'CRITICAL').slice(0, 5).map(f => ({ rule: f.ruleId, path: f.path, line: f.line, message: f.message, evidence: safeEvidence(f.evidence) }))
     };
   } catch (err) {
     return { repo, skip: String(err.message).split('\n')[0] };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    if (!reposDir) fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
