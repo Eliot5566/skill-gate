@@ -142,12 +142,15 @@ export function isProbablyBinary(filePath, buffer) {
   const ext = path.extname(filePath).toLowerCase();
   if (ext && TEXT_EXTENSIONS.has(ext)) return false;
   if (hasNativeExecutableMagic(buffer)) return true;
-  const sampleLen = Math.min(buffer.length, 4096);
+  const sample = buffer.subarray(0, 4096);
+  if (sample.length === 0) return false;
   let nulls = 0;
-  for (let i = 0; i < sampleLen; i++) {
-    if (buffer[i] === 0) nulls++;
-  }
-  return sampleLen > 0 && nulls / sampleLen > 0.01;
+  for (const byte of sample) if (byte === 0) nulls++;
+  if (nulls / sample.length > 0.01) return true;
+  // Compressed images, audio and archives can have almost no null bytes, but they are never valid UTF-8.
+  // (UTF-8 text cut at 4,096 bytes yields at most a few replacement characters.)
+  const invalid = (sample.toString('utf8').match(/\uFFFD/g) || []).length;
+  return invalid / sample.length > 0.05;
 }
 
 export function shannonEntropy(str) {
@@ -256,6 +259,7 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
       let text = '';
       let sizeBytes = 0;
       let isExecutable = false;
+      let unreadable = false;
       try {
         const fstat = fs.statSync(f.fullPath);
         sizeBytes = fstat.size;
@@ -272,9 +276,9 @@ export function discoverSkills(targetPath, { deduplicateMirrors = true, dedupByN
           text = buffer.toString('utf8');
         }
       } catch {
-        // ignore broken symlink or unreadable file
+        unreadable = true; // broken symlink or no permission: reported in the scan coverage
       }
-      return { ...f, buffer, sizeBytes, isBinary, isSafeStaticAsset, hasExecMagic, isShebang, isExecutable, text };
+      return { ...f, buffer, sizeBytes, isBinary, isSafeStaticAsset, hasExecMagic, isShebang, isExecutable, unreadable, text };
     });
 
     // Mirror identity covers every file in the skill folder, not just SKILL.md: a mirror with an

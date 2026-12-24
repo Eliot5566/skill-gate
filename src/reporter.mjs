@@ -8,8 +8,7 @@ const ANSI = {
   cyan: '\x1b[36m'
 };
 
-// Claude Code's default skillListingBudgetFraction is 1% of the model's context window.
-const CLAUDE_LISTING_BUDGET_200K = 2000;
+const MAX_SKILL_ROWS = 10;
 
 function c(color, text, useColor) {
   return useColor ? `${ANSI[color]}${text}${ANSI.reset}` : text;
@@ -24,6 +23,13 @@ function padRight(str, len) {
   return s.length >= len ? s : s + ' '.repeat(len - s.length);
 }
 
+/** The matched text comes from an untrusted file: spell out characters that could hide text or control the terminal. */
+export function safeEvidence(text, max = 110) {
+  const shown = [...String(text || '').trim()].slice(0, max)
+    .map(ch => (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/u.test(ch) && ch !== '\t' ? `<U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>` : ch)).join('');
+  return shown.length > max * 2 ? `${shown.slice(0, max * 2)}…` : shown;
+}
+
 /** One plain-language line under the verdict: what the result means and what to do next. */
 export function verdictHint(report) {
   if (report.verdict === 'BLOCK') {
@@ -35,7 +41,7 @@ export function verdictHint(report) {
   return report.target.skillsCount > 0
     ? report.summary.counts.LOW > 0
       ? '→ No known attack pattern found, only LOW spec notes. A static scan cannot prove a skill is safe.'
-      : '→ No known attack pattern found. A static scan cannot prove a skill is safe.'
+      : '→ No known attack pattern found. That is not proof of safety: attacks written as ordinary-looking advice get past any pattern scan.'
     : '→ Nothing to report.';
 }
 
@@ -86,10 +92,20 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
       const loc = f.line > 0 ? `${f.file}:${f.line}` : f.file;
       lines.push(`  ${c(sevColor, padRight(f.severity, 8), useColor)} ${padRight(f.ruleId, 11)} ${loc}`);
       lines.push(`           ${f.message}`);
+      if (f.evidence) lines.push(`           ${c('dim', `Found: ${safeEvidence(f.evidence)}`, useColor)}`);
       if (f.remediation) {
         lines.push(`           ${c('dim', `→ ${f.remediation}`, useColor)}`);
       }
     }
+  }
+  const cov = report.coverage;
+  if (cov) {
+    const notRead = [
+      cov.binaryFiles ? `${fmtNum(cov.binaryFiles)} binary file(s) checked by type only` : '',
+      cov.unreadableFiles ? `${fmtNum(cov.unreadableFiles)} file(s) could not be opened` : '',
+      cov.skippedFolders ? `${fmtNum(cov.skippedFolders)} dependency folder(s) skipped` : ''
+    ].filter(Boolean);
+    lines.push(`  ${c('dim', `Read ${fmtNum(cov.textFiles)} of ${fmtNum(cov.files)} files${notRead.length ? ` (${notRead.join(', ')})` : ''}. Content hash ${cov.contentSha256.slice(0, 12)}${cov.commit ? `, commit ${cov.commit.slice(0, 12)}` : ''}.`, useColor)}`);
   }
   if (counts.INFO > 0) {
     lines.push(`  ${c('dim', `${counts.INFO} informational note(s) not shown (listed in --json).`, useColor)}`);
@@ -99,28 +115,54 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
   }
   lines.push('');
 
-  // [2] TOKEN BUDGET
+  // [2] TOKEN COST
   const t = report.tokens;
-  lines.push(c('bold', `[2] TOKEN BUDGET  (${t.mode})`, useColor));
-  lines.push(`  ${padRight('Layer', 20)} ${padRight('This Target', 13)} ${padRight('Local Fleet', 13)} After Install`);
+  const installed = report.fleetIsTarget; // --local-only: the target is what is already installed
+  lines.push(c('bold', `[2] TOKEN COST${installed ? '' : ', BEFORE AND AFTER INSTALL'}  (${t.mode})`, useColor));
   const l1Badge = t.fleetAfter > 5000 ? '🔴 (very high)' : t.fleetAfter > 2500 ? '🟡 (high)' : '🟢';
   const l2Badge = t.maxActivationBody > 5000 ? '🔴 (>5k spec)' : t.maxActivationBody > 2500 ? '🟡' : '🟢';
-  lines.push(
-    `  ${padRight('L1 Always-on/turn', 20)} ${padRight(`+${fmtNum(t.perTurnStartupAdded)}`, 13)} ${padRight(fmtNum(t.fleetBefore), 13)} ${padRight(fmtNum(t.fleetAfter), 8)} ${l1Badge}`
-  );
-  lines.push(
-    `  ${padRight('L2 Avg on-active', 20)} ${padRight(fmtNum(t.avgActivationBody), 13)} ${padRight('—', 13)} ${padRight(`max ${fmtNum(t.maxActivationBody)}`, 8)} ${l2Badge}`
-  );
-  if (t.maxReferenceDetail) {
-    const l3Badge = t.maxReferenceDetail.tokens > 25000 ? '🔴 (L3-DATA-BLOAT)' : t.maxReferenceDetail.tokens > 8000 ? '🟡 (split recommended)' : '🟢';
+  if (installed) {
+    lines.push(`  ${padRight('L1 In context every turn', 28)} ${fmtNum(t.fleetAfter)} ${l1Badge}`);
+  } else {
+    const pctUp = t.fleetBefore > 0 ? ` (${t.fleetAfter >= t.fleetBefore ? '+' : ''}${Math.round((t.fleetAfter / t.fleetBefore - 1) * 100)}%)` : '';
+    lines.push(`  ${padRight('', 28)} ${padRight('Before', 9)} ${padRight('Change', 9)} After`);
+    const change = t.fleetAfter - t.fleetBefore;
     lines.push(
-      `  ${padRight('L3 Largest ref', 20)} ${padRight(fmtNum(t.maxReferenceDetail.tokens), 13)} ${padRight('—', 13)} ${padRight(t.maxReferenceDetail.file, 26)} ${l3Badge}`
+      `  ${padRight('L1 In context every turn', 28)} ${padRight(fmtNum(t.fleetBefore), 9)} ${padRight(`${change >= 0 ? '+' : ''}${fmtNum(change)}`, 9)} ${fmtNum(t.fleetAfter)}${pctUp} ${l1Badge}`
     );
   }
-  lines.push(`  ${c('dim', `L1 counts ${t.l1Fields || 'name + description + when_to_use'} (Claude Code's skill listing).`, useColor)}`);
-  if (t.fleetAfter > CLAUDE_LISTING_BUDGET_200K) {
-    lines.push(`  ${c('dim', 'Claude Code caps this listing at 1% of the context window (about 2,000 tokens at 200K, 10,000 at 1M). Past the cap it', useColor)}`);
-    lines.push(`  ${c('dim', 'drops descriptions of the skills you use least, so those skills stop triggering on their own instead of costing more.', useColor)}`);
+  lines.push(`  ${padRight('L2 Added when a skill runs', 28)} avg ${fmtNum(t.avgActivationBody)}, max ${fmtNum(t.maxActivationBody)} ${l2Badge}`);
+  if (t.maxReferenceDetail) {
+    const l3Badge = t.maxReferenceDetail.tokens > 25000 ? '🔴 (L3-DATA-BLOAT)' : t.maxReferenceDetail.tokens > 8000 ? '🟡 (split recommended)' : '🟢';
+    lines.push(`  ${padRight('L3 Largest file it can read', 28)} ${fmtNum(t.maxReferenceDetail.tokens)}  ${t.maxReferenceDetail.file} ${l3Badge}`);
+  }
+  lines.push('');
+  const bySize = [...t.skills].sort((a, b) => (b.l1AlwaysOn + b.l2Body) - (a.l1AlwaysOn + a.l2Body));
+  const nameWidth = Math.min(40, Math.max(5, ...bySize.slice(0, MAX_SKILL_ROWS).map(s => s.name.length)));
+  if (bySize.length) {
+    lines.push(`  ${padRight('Skill', nameWidth)}  ${padRight('Every turn', 11)} ${padRight('When it runs', 13)} Its other files, if read`);
+    for (const s of bySize.slice(0, MAX_SKILL_ROWS)) {
+      const name = s.name.length > nameWidth ? `${s.name.slice(0, nameWidth - 1)}…` : s.name;
+      lines.push(`  ${padRight(name, nameWidth)}  ${padRight(fmtNum(s.l1AlwaysOn), 11)} ${padRight(`+${fmtNum(s.l2Body)}`, 13)} ${s.l3Total ? `up to ${fmtNum(s.l3Total)}` : 'none'}`);
+    }
+    if (bySize.length > MAX_SKILL_ROWS) {
+      lines.push(`  ${c('dim', `… ${bySize.length - MAX_SKILL_ROWS} smaller skill(s) not shown (all are in --json).`, useColor)}`);
+    }
+    lines.push('');
+    // Break-even: the one thing a static scan can say about value.
+    lines.push(`  ${c('bold', 'Worth it?', useColor)} A session that uses one of these skills carries about ${fmtNum(t.fleetAfter - t.fleetBefore + t.avgActivationBody)} extra tokens, before any files it reads.`);
+    lines.push(`  ${c('dim', 'It pays off when the skill saves you more than that in retries and explaining. A scan cannot measure the benefit: run a', useColor)}`);
+    lines.push(`  ${c('dim', "few of your own tasks with and without it (Anthropic's skill-creator compares pass rate and tokens for you).", useColor)}`);
+  }
+  lines.push(`  ${c('dim', `L1 counts ${t.l1Fields || 'name + description + when_to_use'}, as Claude Code lists them. L1 and L2 stay in context for later turns.`, useColor)}`);
+  lines.push(`  ${c('dim', "Claude's own count can be clearly higher than these estimates. For its exact number: skill-gate measure <target> --live", useColor)}`);
+  const l = t.listing;
+  if (l && l.charsAfter > l.roomChars['1M']) {
+    lines.push(`  ${c('yellow', `Too large for Claude Code's skill listing even at a 1M context: ${fmtNum(l.charsAfter)} characters for about ${fmtNum(l.roomChars['1M'])} of room.`, useColor)}`);
+    lines.push(`  ${c('dim', 'The skills you use least then show by name only, so they cost less than L1 says but rarely trigger on their own.', useColor)}`);
+  } else if (l && l.charsAdded > 0 && l.charsAfter > l.roomChars['200K']) {
+    lines.push(`  ${c('dim', `Fits Claude Code's skill listing at a 1M context (${fmtNum(l.charsAfter)} of about ${fmtNum(l.roomChars['1M'])} characters). At 200K its built-in skills already`, useColor)}`);
+    lines.push(`  ${c('dim', 'fill the default budget, so new skills show by name only until you raise skillListingBudgetFraction (0.02 or more).', useColor)}`);
   }
   if (t.codexShortDescription) {
     const cs = t.codexShortDescription;

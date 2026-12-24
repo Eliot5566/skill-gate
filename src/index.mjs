@@ -1,9 +1,23 @@
+import crypto from 'node:crypto';
 import { discoverSkills, inspectLocalFleet } from './parser.mjs';
 import { scanSkillSecurity, computeTrustScore } from './security.mjs';
 import { aggregateTokenBudget, createTokenCounter } from './tokens.mjs';
 import { detectCollisions } from './collisions.mjs';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
+
+/** What the scan read and what it did not, plus a hash of the content, so a result can be tied to exact files. */
+function scanCoverage(skills) {
+  const files = skills.flatMap(s => [...s.files, ...(s.variants || []).flatMap(v => v.files)]);
+  return {
+    files: files.length,
+    textFiles: files.filter(f => !f.isBinary && !f.unreadable).length,
+    binaryFiles: files.filter(f => f.isBinary).length,
+    unreadableFiles: files.filter(f => f.unreadable).length,
+    skippedFolders: skills.reduce((n, s) => n + (s.vendoredDirs?.length || 0), 0),
+    contentSha256: crypto.createHash('sha256').update(skills.map(s => `${s.relDir}:${s.contentHash}`).sort().join('\n')).digest('hex')
+  };
+}
 
 /**
  * Run a full skill-gate audit against a local path or the installed local fleet.
@@ -117,9 +131,11 @@ export async function scanSkills({
         collapsedMirrors
       },
       fleetCount: comparisonFleet.length,
+      fleetIsTarget: localOnly,
       verdict,
       exitCode,
       score,
+      coverage: scanCoverage(incomingSkills),
       summary: { counts, suppressed: allFindings.filter(f => f.suppressed && f.severity !== 'INFO').length },
       findings: allFindings,
       tokens,

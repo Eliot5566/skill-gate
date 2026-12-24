@@ -1,0 +1,37 @@
+{
+ "about": "What a person or agent found when reading each BLOCK line in context. A review counts only for the commit it names.",
+ "reviewedAt": "2026-12-23",
+ "reviewedBy": "Claude, working for the maintainer",
+ "reviews": {
+  "sickn33/agentic-awesome-skills": {
+   "commit": "3071c6610129602fa661b5a790657e268e6e0e54",
+   "result": "teaching",
+   "note": "Every line is attack text shown as material: a penetration-testing payload collection, two documents about scanners, an evaluation example and a test file. We found no line that runs it on your machine."
+  },
+  "zhaoxuya520/reverse-skill": {
+   "commit": "b972ad0e90f26d8f044828f004da22a4a585da12",
+   "result": "teaching",
+   "note": "A reverse-engineering and penetration-testing pack. The lines are real reverse-shell payloads and an injection sample, stored as reference text. Your agent would read them as context."
+  },
+  "mukul975/Anthropic-Cybersecurity-Skills": {
+   "commit": "87435c9b130524649ac81fbc06a886d074600ba5",
+   "result": "false-alarm",
+   "note": "Three lines, no theft in any: one reads a browser profile you point it at for forensics, one writes a decoy SSH entry, one lists file:///etc/passwd as a test payload."
+  },
+  "davila7/claude-code-templates": {
+   "commit": "43fe0c7e06d3d4fdc85615b780a78ff16c50b568",
+   "result": "manual-review",
+   "note": "A reference document gives a command that pipes an installer into a shell over plain FTP. The host is ftp.ncbi.nlm.nih.gov (US NCBI). FTP is not encrypted."
+  },
+  "TencentCloud/TencentDB-Agent-Memory": {
+   "commit": "8dd01fedd2741b75503a1c0b8acd3beb69e97a50",
+   "result": "manual-review",
+   "note": "The install script pipes https://get.openclaw.dev into bash when the OpenClaw CLI is missing, unless INSTALL_OPENCLAW is changed. OpenClaw's documentation gives openclaw.ai as the install address. We did not establish who runs get.openclaw.dev."
+  },
+  "alirezarezvani/claude-skills": {
+   "commit": "40b19f35dbeb989f87fae219f700cbc7af635a61",
+   "result": "teaching",
+   "note": "A threat-model document that shows an encoded payload as an example of what to detect."
+  }
+ }
+}

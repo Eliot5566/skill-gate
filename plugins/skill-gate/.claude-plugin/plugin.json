@@ -1,0 +1,10 @@
+{
+  "name": "skill-gate",
+  "version": "0.7.0",
+  "description": "Stops `npx skills add` until the skills have been scanned for hidden instructions, credential theft and remote code.",
+  "author": { "name": "Eliot5566" },
+  "homepage": "https://eliot5566.github.io/skill-gate/",
+  "repository": "https://github.com/Eliot5566/skill-gate",
+  "license": "MIT",
+  "keywords": ["agent-skills", "security", "supply-chain", "prompt-injection"]
+}

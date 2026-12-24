@@ -8,6 +8,8 @@ import { formatTerminalReport, formatSarif, formatBadge } from '../src/reporter.
 import { diffSkillTargets, formatDiffReport } from '../src/diff.mjs';
 import { buildSkillsAddArgs, evaluateAddGate, executeSkillsAdd } from '../src/add.mjs';
 import { runDemo, formatDemo } from '../src/demo.mjs';
+import { measureSkills, formatMeasure } from '../src/measure.mjs';
+import { discoverSkills } from '../src/parser.mjs';
 import { shouldShowStarHint, formatStarHint } from '../src/star.mjs';
 
 /** Writes the GitHub star line to stderr (see src/star.mjs for when it is skipped), then calls done. */
@@ -33,8 +35,9 @@ Try it first (10 seconds, no network, nothing installed):
 
 Usage:
   npx @eliot5566/skill-gate <local-path | owner/repo | github URL> [options]
-  npx @eliot5566/skill-gate add <local-path | owner/repo> [--skill <name>] [-g] [--dry-run] [--yes] [--force]
+  npx @eliot5566/skill-gate add <local-path | owner/repo> [--skill <name>] [--agent <name>] [-g] [--dry-run] [--yes] [--force]
   npx @eliot5566/skill-gate diff <before-path> <after-path> [options]
+  npx @eliot5566/skill-gate measure <local-path | owner/repo> [--skill <name>] [--live [--task "<prompt>"]]
   npx @eliot5566/skill-gate --local-only [options]
   npx @eliot5566/skill-gate demo
 
@@ -56,7 +59,14 @@ Options:
   --sarif               Output SARIF v2.1.0 for GitHub Security tab
   --badge               Output a Markdown shields.io badge for README.md
   --strict              Exit with code 2 on WARN (useful in CI)
-  --skill <name>        (add) Install specific skill(s) selectively
+  -s, --skill <name>    (add) Install specific skill(s) selectively; repeat it for more (owner/repo@name also works)
+  -a, --agent <name>    (add) Forward --agent to npx skills add; repeat it for more
+  --copy                (add) Forward --copy to npx skills add
+  --live                (measure) Ask Claude itself: makes real requests with your Claude Code sign-in
+  --task "<prompt>"     (measure --live) Also run this task with and without the skill
+  --runs <n>            (measure --live) Runs of the task on each side (default: 3)
+  --model <name>        (measure --live) Model to use
+  --out <file>          (measure) Save every number as JSON, so others can check it
   -g, --global          (add) Forward -g to npx skills add
   --dry-run             (add) Scan & preview npx skills add command without executing
   -y, --yes             (add) Proceed on WARN verdict
@@ -80,6 +90,8 @@ function parseArgs(argv) {
     command: 'scan',
     positionals: [],
     selectedSkills: [],
+    agents: [],
+    copy: false,
     localOnly: false,
     fleet: null,
     scope: 'all',
@@ -95,11 +107,16 @@ function parseArgs(argv) {
     yes: false,
     force: false,
     help: false,
-    version: false
+    version: false,
+    live: false,
+    task: null,
+    runs: 3,
+    model: null,
+    out: null
   };
 
   let idx = 0;
-  if (argv[0] === 'add' || argv[0] === 'diff' || argv[0] === 'demo') {
+  if (argv[0] === 'add' || argv[0] === 'diff' || argv[0] === 'demo' || argv[0] === 'measure') {
     opts.command = argv[0];
     idx = 1;
   }
@@ -117,23 +134,43 @@ function parseArgs(argv) {
     else if (a === '--badge') opts.badge = true;
     else if (a === '--strict') opts.strict = true;
     else if (a === '-g' || a === '--global') opts.global = true;
+    else if (a === '--copy') opts.copy = true;
+    else if (a === '--live') opts.live = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '-y' || a === '--yes') opts.yes = true;
     else if (a === '--force') opts.force = true;
-    else if (a === '--fleet' || a === '--scope' || a === '--skill') {
+    else if (['--task', '--runs', '--model', '--out'].includes(a)) {
+      const value = argv[++i];
+      if (value === undefined) throw new UsageError(`${a} needs a value.`);
+      if (a === '--runs' && !/^([1-9]|1\d|20)$/.test(value)) throw new UsageError('--runs must be a number from 1 to 20.');
+      if (a === '--model' && !/^[\w.:[\]-]+$/.test(value)) throw new UsageError(`--model has characters that are not allowed: "${value}"`);
+      opts[a.slice(2)] = a === '--runs' ? Number(value) : value;
+    } else if (['--fleet', '--scope', '--skill', '-s', '--agent', '-a'].includes(a)) {
       const value = argv[++i];
       if (value === undefined || value.startsWith('-')) {
-        throw new UsageError(`${a} needs a value, e.g. ${a} ${a === '--scope' ? 'global' : a === '--skill' ? 'my-skill' : './skills'}`);
+        throw new UsageError(`${a} needs a value, e.g. ${a} ${{ '--scope': 'global', '--fleet': './skills', '--agent': 'claude-code', '-a': 'claude-code' }[a] || 'my-skill'}`);
       }
       if (a === '--fleet') opts.fleet = value;
       else if (a === '--scope') {
         if (!['all', 'global', 'project'].includes(value)) throw new UsageError(`--scope must be all, global or project (got "${value}")`);
         opts.scope = value;
-      } else opts.selectedSkills.push(value);
+      } else if (a === '--agent' || a === '-a') opts.agents.push(value);
+      else opts.selectedSkills.push(value);
     } else if (a.startsWith('-') && a !== '-') {
       const guess = suggestOption(a);
       throw new UsageError(`unknown option ${a}${guess ? ` (did you mean ${guess}?)` : ''}. Run with --help to see all options.`);
     } else opts.positionals.push(a);
+  }
+  if (opts.command === 'measure' && !opts.live && opts.task) throw new UsageError('--task needs --live, because it makes real requests with your Claude account.');
+  if (opts.command === 'add' || opts.command === 'measure') {
+    // Same shorthand as `npx skills add owner/repo@skill-name`.
+    const at = opts.positionals[0]?.match(/^([\w.-]+\/[\w.-]+)@([\w.-]+)$/);
+    if (at && !fs.existsSync(at[0])) {
+      opts.positionals[0] = at[1];
+      opts.selectedSkills.push(at[2]);
+    }
+    // `--skill '*'` means every skill, which is also what an empty selection scans and installs.
+    if (opts.selectedSkills.includes('*')) opts.selectedSkills = [];
   }
   return opts;
 }
@@ -142,7 +179,8 @@ class UsageError extends Error {}
 
 const KNOWN_OPTIONS = [
   '--help', '--version', '--local-only', '--dedup-by-name', '--offline', '--exact', '--json', '--sarif',
-  '--badge', '--strict', '--global', '--dry-run', '--yes', '--force', '--fleet', '--scope', '--skill'
+  '--badge', '--strict', '--global', '--dry-run', '--yes', '--force', '--fleet', '--scope', '--skill', '--agent', '--copy',
+  '--live', '--task', '--runs', '--model', '--out'
 ];
 
 function editDistance(a, b) {
@@ -318,8 +356,8 @@ async function main() {
       dedupByName: opts.dedupByName,
       // `skill-gate-ignore` comments are for authors checking their own folder. They come with the skill, so they
       // count for nothing when deciding whether to install it or when scanning someone else's repo.
-      honorIgnores: opts.command !== 'add' && !cleanupDir,
-      selectedSkills: opts.command === 'add' ? opts.selectedSkills.filter(Boolean) : []
+      honorIgnores: opts.command === 'scan' && !cleanupDir,
+      selectedSkills: opts.command !== 'scan' ? opts.selectedSkills.filter(Boolean) : []
     });
 
     if (!opts.localOnly && report.target.skillsCount === 0) {
@@ -329,6 +367,34 @@ async function main() {
     if (cleanupDir && target) {
       report.target.source = target;
       report.target.cloned = true;
+      try {
+        report.coverage.commit = execFileSync('git', ['-C', cleanupDir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch { /* the content hash still identifies what was scanned */ }
+    }
+
+    // Subcommand: measure <source> (same prompt with and without the skill)
+    if (opts.command === 'measure') {
+      if (report.verdict === 'BLOCK') {
+        process.stderr.write(`skill-gate: not measured. The scan says BLOCK (${report.summary.counts.CRITICAL} critical finding(s)), and measuring would load this skill into Claude Code.\n`);
+        process.exitCode = 2;
+        return;
+      }
+      if (opts.live && report.summary.counts.HIGH > 0 && !opts.yes) {
+        process.stderr.write(`skill-gate: not measured. The scan has ${report.summary.counts.HIGH} HIGH finding(s). Read them first (run a normal scan), then add --yes.\n`);
+        process.exitCode = 1;
+        return;
+      }
+      const wanted = new Set(opts.selectedSkills);
+      const skills = discoverSkills(scanTarget, { deduplicateMirrors: true, dedupByName: true })
+        .filter(s => !wanted.size || wanted.has(s.name) || wanted.has(s.folderName));
+      if (!skills.length) fail(`no SKILL.md found in ${target}`);
+      const result = await measureSkills({
+        skills, live: opts.live, task: opts.task, runs: opts.runs, model: opts.model, log: m => process.stderr.write(`${m}\n`)
+      });
+      result.source = target;
+      result.scan = { verdict: report.verdict, counts: report.summary.counts, skillGate: VERSION };
+      if (opts.out) fs.writeFileSync(opts.out, `${JSON.stringify(result, null, 2)}\n`);
+      return writeAndExit(opts.json ? JSON.stringify(result, null, 2) : formatMeasure(result), 0);
     }
 
     // Subcommand: add <source> (daily-driver gatekeeper wrapper)
@@ -337,7 +403,9 @@ async function main() {
       const npxArgs = buildSkillsAddArgs({
         source: target,
         selectedSkills: opts.selectedSkills,
+        agents: opts.agents,
         global: opts.global,
+        copy: opts.copy,
         yes: opts.yes
       });
       const cmdPreview = `npx ${npxArgs.join(' ')}`;

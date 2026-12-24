@@ -1,0 +1,32 @@
+name: Wrong verdict
+description: skill-gate flagged something harmless, or missed something harmful.
+labels: [verdict]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options:
+        - It flagged something harmless
+        - It missed something harmful (already public)
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Repository or skill
+      placeholder: owner/repo
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: Finding
+      description: Paste the rule and the file:line from the report, or the lines that should have been flagged.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: skill-gate version
+      placeholder: "npx @eliot5566/skill-gate --version"

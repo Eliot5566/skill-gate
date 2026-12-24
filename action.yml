@@ -1,0 +1,33 @@
+name: skill-gate
+description: Scan the Agent Skills in a repository for hidden instructions, credential theft, remote code and token cost.
+author: Eliot5566
+branding:
+  icon: shield
+  color: green
+inputs:
+  path:
+    description: Folder to scan, relative to the workspace.
+    default: .
+  fail-on:
+    description: "Lowest verdict that fails the job: block, warn or never."
+    default: block
+  sarif-file:
+    description: Also write a SARIF report to this path, for github/codeql-action/upload-sarif.
+    default: ''
+outputs:
+  verdict:
+    description: PASS, WARN or BLOCK.
+    value: ${{ steps.scan.outputs.verdict }}
+  score:
+    description: Trust score from 0 to 100.
+    value: ${{ steps.scan.outputs.score }}
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+      run: node "$GITHUB_ACTION_PATH/scripts/action.mjs"

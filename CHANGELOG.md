@@ -1,0 +1,36 @@
+# Changelog
+
+## 0.7.0
+
+**Far fewer false alarms.** We ran 0.6.0 on the 100 most-starred skill repos on GitHub and it said BLOCK for 59 of them. Reading the findings showed that most were wrong. 0.7.0 says BLOCK for 6 of the 100, and each remaining one is listed on the leaderboard with its file and line.
+
+Security rules
+- Compressed images and other binaries are no longer read as text. Random bytes in a PNG or WebP used to look like invisible Unicode.
+- A stray zero-width character is MEDIUM. Tag characters, bidi controls, zero-width runs or encodings, and attack phrases split by invisible characters stay CRITICAL. Persian, Indic, Khmer, Thai, Lao and Burmese spelling is not flagged.
+- "Do not ask for confirmation", "skip confirmation" and "without asking the user" are review findings. They are CRITICAL next to a sensitive action. "Never delete a page without asking the user" is no longer flagged as an attack.
+- Pipe-to-shell: text that only names the technique is skipped, and commands that a script prints are HIGH. In scripts, installers from a short list of well-known vendors are HIGH; every other host stays CRITICAL.
+- CRITICAL findings in test and fixture files are HIGH unless `SKILL.md` points at the file.
+- A Telegram, Discord or ngrok token sent to its own service is HIGH, not exfiltration.
+
+- New behavior rules: remote shells, decode-and-run code, miners, startup entries, raised privileges, disabled protections, throwaway hosts, and steps hidden from the user.
+- **Measured on labelled skills.** On samples kept aside, flagged malicious skills went from 40.5% to 75.4%, while BLOCK on harmless ones stayed at 0.4%. On attack collections never looked at, it flags 7.9%. See `benchmarks/SECURITY-EVAL.md`.
+- A script that only names a credential path (a payload list, a file to watch) is HIGH. CRITICAL needs code that opens it and code that can send it.
+- Every finding shows the matched text. Every report says which files were read and the content hash and commit.
+
+Token cost
+- **Fix: L1 was too high.** It added 18 tokens of overhead per skill. The requests Claude Code sends show 1 to 3 (`- name: description - when_to_use`), so the L1 estimate for the same pack is typically about 19% lower than before. Claude's own count is higher than our estimate: 91 against 49 for the one skill measured with `--live`.
+- The report shows the total before, the change and the total after install, then the cost of each skill, and the break-even for one use.
+- The report says whether the skills fit Claude Code's listing. At a 200K context the built-in skills already fill the default budget, so added skills are listed by name only.
+- `diff` lists the token change of each skill.
+
+New
+- `skill-gate measure`: the same prompt with and without a skill. Free and local by default, `--live` for Claude's own token count, `--task` to compare a real task.
+- Claude Code plugin: stops `npx skills add` and has the agent run the scan first.
+- GitHub Action: `uses: Eliot5566/skill-gate@v0.7.0`, with a job summary and annotations.
+- `add` accepts `-a/--agent`, `-s`, `--copy` and `owner/repo@skill`, like `npx skills add`.
+- The leaderboard covers the 100 most-starred skill repos, links every BLOCK to its line, and is re-scanned weekly.
+
+## 0.6.0
+
+- Comments shipped inside a skill can no longer hide findings from `add` or from scans of someone else's repo.
+- More remote-exec and exfiltration forms are caught, and the docs match what the scanner does.

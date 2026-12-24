@@ -1,0 +1,9 @@
+name: Idea
+description: Something skill-gate should do.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
