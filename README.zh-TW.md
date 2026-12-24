@@ -37,7 +37,7 @@ hook 只看 shell 指令。手動複製、用 git clone，或透過其他 plugin
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Eliot5566/skill-gate@v0.7.0
+- uses: Eliot5566/skill-gate@v0.8.0
   with:
     fail-on: block   # 或 warn、never
 ```

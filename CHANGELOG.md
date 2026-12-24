@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - `--ai-review`: your own Claude Code reads each skill for harm that has no pattern to match. Off by default. It can only add findings, and each one must quote text that is in the file. First measurement on 40 skills: 20 of 20 malicious and 2 of 20 harmless flagged.
 
