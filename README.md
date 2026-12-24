@@ -37,7 +37,7 @@ The hook reads shell commands only. Skills copied by hand, cloned with git or in
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Eliot5566/skill-gate@v0.7.0
+- uses: Eliot5566/skill-gate@v0.8.0
   with:
     fail-on: block   # or: warn, never
 ```
@@ -131,6 +131,15 @@ We measured it on labelled skills from public research data sets, half of them k
 | Harmless (2,027) | 20.8% | **0.4%** | 79.2% |
 
 A `BLOCK` is rarely wrong about a harmless skill. **A `PASS` is not proof of safety:** harmful advice written in ordinary words has no pattern to match, and the second row shows it. [Method, data and how to repeat it →](benchmarks/SECURITY-EVAL.md)
+
+### Optional: a second look by Claude
+
+`npx @eliot5566/skill-gate owner/repo --skill my-skill --ai-review` also has your own Claude Code read the skill, looking for harm that has no pattern: weakened checks, wrong constants, packages pushed without a reason.
+
+- **Off by default.** It sends the skill's text to Claude and uses your quota, one request per skill and at most 10 unless you raise `--ai-max`.
+- **It can only add findings.** It never removes one, never turns a warning into a pass, and cannot `BLOCK`. A failed or unreadable answer counts as a warning.
+- **Claude gets no tools, settings or project files**, and each finding must quote text that really is in the file.
+- **First measurement, 40 skills** (2026-12-23, `claude-opus-5-6`): it flagged 20 of 20 malicious skills from collections the rules were not written for, where the rules alone flag 1. It also flagged 2 of 20 harmless ones, both with MEDIUM findings about real weaknesses. With so few samples the true rate could be as low as 84%, and one model's result does not carry over to another. Repeat it with `scripts/ai-review-eval.mjs`.
 
 Each finding shows the matched text with its file and line. Each report says how many files were read, which were not, and the hash and commit it applies to. For the 100 popular repos we read every `BLOCK` in context and [published what we found](benchmarks/reviews.json).
 

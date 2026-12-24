@@ -4,7 +4,7 @@ import { scanSkillSecurity, computeTrustScore } from './security.mjs';
 import { aggregateTokenBudget, createTokenCounter } from './tokens.mjs';
 import { detectCollisions } from './collisions.mjs';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 
 /** What the scan read and what it did not, plus a hash of the content, so a result can be tied to exact files. */
 function scanCoverage(skills) {

@@ -1,6 +1,6 @@
 {
   "name": "@eliot5566/skill-gate",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Scan Agent Skills (SKILL.md) before you install them: hidden instructions, credential theft, remote code, token cost and trigger overlap. Zero dependencies.",
   "type": "module",
   "license": "MIT",

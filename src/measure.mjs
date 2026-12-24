@@ -14,7 +14,7 @@ import { estimateTokens } from './tokens.mjs';
 const OK_PROMPT = 'Reply with the single word OK.';
 // Identical on both sides. No shell and no web access, so a measured skill cannot run its scripts or call out.
 const DEFAULT_TOOLS = 'Read,Glob,Grep,Skill';
-const SAFE_ARG_RE = /^[\w.,:[\]-]+$/;
+const SAFE_ARG_RE = /^[\w.,:=[\]-]+$/;
 
 /** Input tokens of one API response, whether they were cached or not. */
 export function inputTokens(usage = {}) {
@@ -38,6 +38,7 @@ export function parseRun(stdout) {
     model: init?.model || first?.message?.model || null,
     skillsLoaded: init?.skills || [],
     skillsUsed,
+    answer: typeof result?.result === 'string' ? result.result : '',
     firstRequestInput: first ? inputTokens(first.message.usage) : 0,
     input: inputTokens(usage),
     output: usage.output_tokens || 0,
@@ -48,13 +49,13 @@ export function parseRun(stdout) {
   };
 }
 
-function runClaude({ cwd, env, prompt, args }) {
+export function runClaude({ cwd, env, prompt, args }) {
   return new Promise((resolve, reject) => {
     const windows = process.platform === 'win32';
     const bad = args.find(a => !SAFE_ARG_RE.test(a) && !path.isAbsolute(a));
     if (bad) return reject(new Error(`refusing to pass "${bad}" to Claude Code`));
     // The prompt goes through stdin, so it is never part of a command line.
-    const child = spawn('claude', windows ? args.map(a => (/\s/.test(a) ? `"${a}"` : a)) : args, { cwd, env, shell: windows, timeout: 600_000 });
+    const child = spawn('claude', windows ? args.map(a => (/[\s=]/.test(a) ? `"${a}"` : a)) : args, { cwd, env, shell: windows, timeout: 600_000 });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', d => { stdout += d; });

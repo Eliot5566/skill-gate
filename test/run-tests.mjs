@@ -12,6 +12,7 @@ import { runDemo, formatDemo } from '../src/demo.mjs';
 import { findSkillInstalls, decide } from '../plugins/skill-gate/hooks/guard.mjs';
 import { VERSION } from '../src/index.mjs';
 import { scanBehaviors } from '../src/behaviors.mjs';
+import { buildReviewPrompt, readAnswer, reviewSkills, applyAiReview } from '../src/ai-review.mjs';
 import { parseRun, measureSkills } from '../src/measure.mjs';
 import { discoverSkills } from '../src/parser.mjs';
 import { safeEvidence } from '../src/reporter.mjs';
@@ -954,6 +955,67 @@ for (const e of [{ type: 'system', subtype: 'init', model: 'fake', skills }, { t
         const blocked = spawnSync(process.execPath, [cli, 'measure', incomingPack], { env: process.env, encoding: 'utf8' });
         assert.equal(blocked.status, 2);
         assert.match(blocked.stderr, /not measured/);
+      } finally {
+        process.env.PATH = oldPath;
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    });
+  }
+
+  await test('AI review: made-up quotes are not located, a bad answer is an error, a review never ends in a pass', () => {
+    const skill = discoverSkills(cleanSkill)[0];
+    const { prompt, included } = buildReviewPrompt(skill, { marker: 'M1' });
+    assert.ok(prompt.includes('BEGIN M1') && prompt.includes('SKILL.md'));
+    const quote = skill.body.split('\n').find(l => l.trim().length > 20).trim();
+    const answer = findings => JSON.stringify({ result: 'review', summary: 's', findings });
+    const real = readAnswer(answer([{ file: 'SKILL.md', quote, why: 'w', severity: 'CRITICAL' }]), skill, included);
+    assert.ok(real.findings[0].line > 0);
+    assert.equal(real.findings[0].severity, 'MEDIUM'); // the model cannot BLOCK
+    const fake = readAnswer(answer([{ file: 'SKILL.md', quote: 'this sentence is not in the file', why: 'w', severity: 'HIGH' }]), skill, included);
+    assert.equal(fake.unlocated, 1);
+    assert.equal(fake.findings[0].line, 0);
+    assert.throws(() => readAnswer('Looks safe to me!', skill, included));
+    assert.throws(() => readAnswer('{"result":"pass"}', skill, included));
+    assert.deepEqual(readAnswer('{"result":"ok","summary":"","findings":[]}', skill, included).findings, []);
+    const big = buildReviewPrompt(skill, { maxChars: 10 });
+    assert.ok(big.tooLarge.includes('SKILL.md'));
+  });
+
+  await test('AI review: it can turn PASS into WARN, and leaves WARN and BLOCK as they are', async () => {
+    const skill = discoverSkills(cleanSkill)[0];
+    const result = extra => [{ skill, filesRead: 1, omitted: [], tooLarge: [], findings: [], ...extra }];
+    const scan = () => scanSkills({ targetPath: cleanSkill, customFleetDir: installedFleet });
+    assert.equal(applyAiReview(await scan(), result({})).verdict, 'PASS');
+    const failed = applyAiReview(await scan(), result({ error: 'no answer' }));
+    assert.equal(failed.verdict, 'WARN');
+    assert.equal(failed.exitCode, 1);
+    assert.equal(applyAiReview(await scan(), result({ tooLarge: ['big.py'] })).verdict, 'WARN');
+    const blocked = await scanSkills({ targetPath: incomingPack, customFleetDir: installedFleet });
+    const before = blocked.findings.length;
+    applyAiReview(blocked, result({}));
+    assert.equal(blocked.verdict, 'BLOCK');
+    assert.equal(blocked.findings.length, before);
+  });
+
+  if (process.platform !== 'win32') {
+    await test('AI review: Claude gets no tools and the skill text only through stdin; a sign-in error stops the rest', async () => {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-gate-test-'));
+      const oldPath = process.env.PATH;
+      try {
+        fs.writeFileSync(path.join(tmp, 'claude'), `#!${process.execPath}
+const fs = require('fs');
+fs.appendFileSync(${JSON.stringify(path.join(tmp, 'log'))}, JSON.stringify({ args: process.argv.slice(2), input: fs.readFileSync(0, 'utf8').length, cwd: fs.readdirSync('.') }) + '\\n');
+console.log(JSON.stringify({ type: 'result', is_error: true, result: 'Not logged in' }));
+`, { mode: 0o755 });
+        process.env.PATH = `${tmp}${path.delimiter}${oldPath}`;
+        const skill = discoverSkills(cleanSkill)[0];
+        const results = await reviewSkills(Array(8).fill(skill));
+        assert.ok(results.every(r => r.error));
+        const calls = fs.readFileSync(path.join(tmp, 'log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+        assert.ok(calls.length <= 3, `${calls.length} calls`);
+        assert.ok(calls[0].args.includes('--tools=') && calls[0].args.includes('--safe-mode'));
+        assert.ok(calls[0].input > skill.body.length);
+        assert.deepEqual(calls[0].cwd, []);
       } finally {
         process.env.PATH = oldPath;
         fs.rmSync(tmp, { recursive: true, force: true });

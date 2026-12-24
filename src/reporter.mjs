@@ -98,6 +98,11 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
       }
     }
   }
+  if (report.aiReview) {
+    const ai = report.aiReview;
+    lines.push(`  AI review: ${ai.skills - ai.failed} of ${ai.skills} skill(s) read by ${ai.model || 'Claude'}, ${ai.findings} finding(s), ${fmtNum(ai.tokens)} tokens used${ai.filesNotRead ? `, ${fmtNum(ai.filesNotRead)} file(s) not read (binary or too large)` : ''}.`);
+    lines.push(`  ${c('dim', 'It can miss things and be wrong. It only adds findings: it never removes one or turns a warning into a pass.', useColor)}`);
+  }
   const cov = report.coverage;
   if (cov) {
     const notRead = [
