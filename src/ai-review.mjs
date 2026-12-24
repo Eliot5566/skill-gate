@@ -146,7 +146,7 @@ export function applyAiReview(report, results, { strict = false } = {}) {
   for (const r of results) {
     const add = f => {
       report.findings.push({
-        ruleId: AI_RULE, suppressed: false, skill: r.skill.name, 
+        ruleId: AI_RULE, suppressed: false, skill: r.skill.name,
         remediation: f.line ? 'Read the quoted line. An AI reviewer can be wrong in both directions.' : 'Read the skill yourself, or run the review again.',
         ...f, file: `${r.skill.folderName}/${f.file}`, path: r.skill.relDir === '.' ? f.file : `${r.skill.relDir}/${f.file}`
       });
