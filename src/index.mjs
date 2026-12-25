@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { discoverSkills, inspectLocalFleet } from './parser.mjs';
+import { discover, selectSkills } from './discovery.mjs';
+import { inspectLocalFleet } from './fleet.mjs';
 import { scanSkillSecurity, computeTrustScore } from './security.mjs';
 import { aggregateTokenBudget, createTokenCounter } from './tokens.mjs';
 import { detectCollisions } from './collisions.mjs';
@@ -7,22 +8,65 @@ import { detectCollisions } from './collisions.mjs';
 export const VERSION = '0.8.0';
 
 /** What the scan read and what it did not, plus a hash of the content, so a result can be tied to exact files. */
-function scanCoverage(skills) {
-  const files = skills.flatMap(s => [...s.files, ...(s.variants || []).flatMap(v => v.files)]);
+function scanCoverage(skills, gaps) {
+  const files = skills.flatMap(s => [s, ...s.variants]).flatMap(s => s.files);
   return {
     files: files.length,
     textFiles: files.filter(f => !f.isBinary && !f.unreadable).length,
     binaryFiles: files.filter(f => f.isBinary).length,
     unreadableFiles: files.filter(f => f.unreadable).length,
-    skippedFolders: skills.reduce((n, s) => n + (s.vendoredDirs?.length || 0), 0),
-    contentSha256: crypto.createHash('sha256').update(skills.map(s => `${s.relDir}:${s.contentHash}`).sort().join('\n')).digest('hex')
+    skippedFolders: skills.reduce((n, s) => n + s.vendoredDirs.length, 0),
+    missingSubmodules: gaps.map(g => g.path),
+    contentSha256: crypto.createHash('sha256').update(skills.flatMap(s => [s, ...s.variants]).map(s => `${s.relDir}:${s.contentHash}`).sort().join('\n')).digest('hex')
   };
 }
 
 /**
- * Run a full skill-gate audit against a local path or the installed local fleet.
+ * Security findings of one skill. Every copy of a multi-host skill is scanned as a skill of its own, with its own
+ * frontmatter; a finding repeated verbatim in several copies is reported once.
  */
-export async function scanSkills({
+function scanAllCopies(skill, honorIgnores) {
+  const findings = [];
+  const seen = new Set();
+  for (const copy of [skill, ...skill.variants]) {
+    for (const f of scanSkillSecurity(copy, { honorIgnores })) {
+      const inner = f.file.slice(copy.folderName.length + 1);
+      const key = `${f.ruleId}::${f.severity}::${inner}::${f.evidence}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      // Repo-relative path, used by SARIF so GitHub can map the alert to the file.
+      f.path = copy.relDir === '.' ? inner : `${copy.relDir}/${inner}`;
+      if (copy !== skill) f.file = `${copy.relDir}/${inner}`;
+      findings.push(f);
+    }
+  }
+  return findings;
+}
+
+/** A submodule that was not fetched where an installer looks for skills: the installer fetches it, we did not see it. */
+function gapFindings(gaps) {
+  return gaps.filter(g => g.relevant).map(g => ({
+    ruleId: 'SG-SCOPE-01', severity: 'MEDIUM', skill: '', file: g.path, path: g.path, line: 0, evidence: 'git submodule',
+    message: 'This folder is a git submodule that is not in this copy, so the skills in it were not scanned.',
+    remediation: 'Run `git submodule update --init`, then scan again.', suppressed: false
+  }));
+}
+
+/** Run a full skill-gate audit against a local path or the installed local fleet, and return the report. */
+export async function scanSkills(options) {
+  return (await runScan(options)).report;
+}
+
+/**
+ * The same audit, returning { report, skills } for callers that go on to work with the scanned skills.
+ * @param {object} [options]
+ * @param {string} [options.targetPath] local folder to scan
+ * @param {boolean} [options.localOnly] audit the installed skills instead of a target
+ * @param {string[]} [options.selectedSkills] scan only these skills of the target
+ * @param {boolean} [options.honorIgnores] false when the target is someone else's: its ignore comments count for nothing
+ * @param {string} [options.linkRoot] root of the clone that holds the target; links are followed inside it only
+ */
+export async function runScan({
   targetPath = null,
   localOnly = false,
   scope = 'all',
@@ -31,7 +75,8 @@ export async function scanSkills({
   exact = false,
   dedupByName = false,
   selectedSkills = [],
-  honorIgnores = true
+  honorIgnores = true,
+  linkRoot = null
 } = {}) {
   const startedAt = Date.now();
   const counter = await createTokenCounter({ exact });
@@ -39,6 +84,7 @@ export async function scanSkills({
   try {
     const fleet = inspectLocalFleet({ scope, customFleetDir });
     let incomingSkills = [];
+    let gaps = [];
     let comparisonFleet = fleet.skills;
     let sourceLabel = targetPath || 'local-fleet';
 
@@ -49,40 +95,15 @@ export async function scanSkills({
         ? fleet.searchedPaths.join(', ')
         : '(no local skills found)';
     } else if (targetPath) {
-      incomingSkills = discoverSkills(targetPath, { deduplicateMirrors: true, dedupByName });
-      if (selectedSkills.length) {
-        // `add --skill x`: only the selected skills get installed, so only they are gated.
-        const wanted = new Set(selectedSkills);
-        const missing = selectedSkills.filter(n => !incomingSkills.some(s => s.name === n || s.folderName === n));
-        if (missing.length) {
-          const available = incomingSkills.map(s => s.name).slice(0, 30).join(', ');
-          throw new Error(`skill(s) not found in target: ${missing.join(', ')}. Available: ${available}`);
-        }
-        incomingSkills = incomingSkills.filter(s => wanted.has(s.name) || wanted.has(s.folderName));
-      }
+      const found = discover(targetPath, { dedupByName, linkRoot, followOutside: !linkRoot });
+      // `--skill x`: only the selected skills would be installed, so only they are judged.
+      incomingSkills = selectSkills(found.skills, selectedSkills);
+      gaps = found.gaps;
     }
 
     const collapsedMirrors = incomingSkills.reduce((sum, s) => sum + Math.max(0, (s.mirrors || 1) - 1), 0);
 
-    const allFindings = [];
-    for (const skill of incomingSkills) {
-      // Every copy of a multi-host skill is scanned; a finding repeated verbatim in several copies is reported once.
-      const seen = new Set();
-      const copies = [{ relDir: skill.relDir, files: skill.files }, ...(skill.variants || [])];
-      for (const copy of copies) {
-        const view = copy.files === skill.files ? skill : { ...skill, files: copy.files, vendoredDirs: [] };
-        for (const f of scanSkillSecurity(view, { honorIgnores })) {
-          const inner = f.file.slice(skill.folderName.length + 1);
-          const key = `${f.ruleId}::${f.severity}::${inner}::${f.evidence}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          // Repo-relative path, used by SARIF so GitHub can map the alert to the file.
-          f.path = copy.relDir === '.' ? inner : `${copy.relDir}/${inner}`;
-          if (copy !== copies[0]) f.file = `${copy.relDir}/${inner}`;
-          allFindings.push(f);
-        }
-      }
-    }
+    const allFindings = [...incomingSkills.flatMap(s => scanAllCopies(s, honorIgnores)), ...gapFindings(gaps)];
 
     const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 };
     for (const f of allFindings) {
@@ -98,7 +119,6 @@ export async function scanSkills({
     });
     const { collisions, collisionsTotal, highCollisionsTotal, greedyWarnings } = detectCollisions(incomingSkills, comparisonFleet);
 
-    const hasHighCollision = collisions.some(c => c.level === 'HIGH');
     const hasAnyWarning =
       counts.HIGH > 0 ||
       counts.MEDIUM > 0 ||
@@ -116,12 +136,12 @@ export async function scanSkills({
     if (counts.CRITICAL > 0) {
       verdict = 'BLOCK';
       exitCode = 2;
-    } else if (hasHighCollision || hasAnyWarning) {
+    } else if (hasAnyWarning) {
       verdict = 'WARN';
       exitCode = strict ? 2 : 1;
     }
 
-    return {
+    const report = {
       schemaVersion: '1.1.0',
       version: VERSION,
       durationMs: Date.now() - startedAt,
@@ -135,7 +155,7 @@ export async function scanSkills({
       verdict,
       exitCode,
       score,
-      coverage: scanCoverage(incomingSkills),
+      coverage: scanCoverage(incomingSkills, gaps),
       summary: { counts, suppressed: allFindings.filter(f => f.suppressed && f.severity !== 'INFO').length },
       findings: allFindings,
       tokens,
@@ -145,6 +165,7 @@ export async function scanSkills({
       greedyWarnings,
       visibilityIssues: fleet.visibilityIssues
     };
+    return { report, skills: incomingSkills };
   } finally {
     counter.dispose?.();
   }

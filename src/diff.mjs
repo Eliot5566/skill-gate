@@ -18,8 +18,9 @@ export async function diffSkillTargets({
 }) {
   const startedAt = Date.now();
   const [before, after] = await Promise.all([
-    scanSkills({ targetPath: beforePath, customFleetDir, dedupByName, exact }),
-    scanSkills({ targetPath: afterPath, customFleetDir, dedupByName, exact })
+    // The new version is someone else's change under review: an ignore comment that arrives with it hides nothing.
+    scanSkills({ targetPath: beforePath, customFleetDir, dedupByName, exact, honorIgnores: false }),
+    scanSkills({ targetPath: afterPath, customFleetDir, dedupByName, exact, honorIgnores: false })
   ]);
 
   const beforeKeys = new Set(

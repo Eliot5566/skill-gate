@@ -165,7 +165,7 @@ $ npx @eliot5566/skill-gate measure obsidianmd/obsidian-skills --skill json-canv
 - **`HIGH` 代表要審查，不代表惡意。** `SG-EXF-01` HIGH：腳本讀取具名的 API 憑證（例如 `FOO_API_KEY`）並發出 HTTP 請求，這是一般 API client 的正常認證方式。`SG-INJ-02` HIGH：skill 叫 agent 不要詢問確認。`SG-EXF-02` HIGH：文件叫 agent 把官方 HTTPS 安裝腳本 pipe 進 shell（`curl -fsSL https://ollama.com/install.sh | sh`）。`SG-CRED-01` HIGH：腳本會開啟瀏覽器 cookie 資料庫或系統鑰匙圈。
 - **`CRITICAL`（BLOCK）** 只用在：腳本讀取憑證檔（`~/.ssh/id_rsa`、`~/.aws`、`/etc/passwd`）或整包環境變數，同時又有網路請求；文件叫 agent 用一行指令做完這兩件事；把 secret 放進請求內容；腳本用到 secret 且連到已知的外洩端點（webhook.site、paste 網站、tunnel、裸 IP）；腳本內（少數知名廠商的安裝程式除外）或走明文 HTTP 把遠端程式碼送進 shell（包含 `bash <(curl ...)` 和 `sh -c "$(curl ...)"`）；帶有指令的隱藏 HTML 註解；能隱藏或重排文字的不可見 Unicode；覆寫使用者指令、或叫 agent 對使用者隱瞞的文字；以及 base64 payload。位在測試或 fixture 檔案、而且 `SKILL.md` 沒有提到該檔案時，大部分會改列 `HIGH`。
 - **規則是正規表達式加上下文判斷，不是 AST，也不是 LLM。** 掃描器會分辨 fenced code block、引號、腳本註解與 docstring，以及檔案類型。放在引號或 code block 裡、旁邊寫著「untrusted」或「treat as data」這類字樣的覆寫文字是 `MEDIUM`；單純的唯讀 SQL 不會被標出。這些上下文是 skill 作者自己寫的，所以只能把問題降為需要審查，不能降成乾淨的 `PASS`。
-- **`<!-- skill-gate-ignore: RULE-ID -->`** 寫在某一行，可以在掃描你自己的本機資料夾時隱藏該行非 `CRITICAL` 的問題，報告會標明隱藏了幾個。它對 `add` 和 skill-gate 下載的 repo 無效，也永遠不能隱藏 `CRITICAL`。
+- **`<!-- skill-gate-ignore: RULE-ID -->`** 寫在某一行，可以在掃描你自己的本機資料夾時隱藏該行非 `CRITICAL` 的問題，報告會標明隱藏了幾個。它對 `add`、`diff` 和 skill-gate 下載的 repo 無效，也永遠不能隱藏 `CRITICAL`。
 - **分數** = 100 減去每個不同問題的權重（CRITICAL 40、HIGH 20、MEDIUM 8、LOW 2）。同一個 skill 內重複的同一條規則只算一次，LOW 合計最多扣 10，只要有 CRITICAL 分數就封頂 39。分數以 repo 為單位，所以大型套件（163 個 skill）累積的不同問題會比單一 skill 的 repo 多。
 - **L1** 就是 Claude Code 為每個 skill 送出的那一行：`name` + `description` + `when_to_use`（skill 清單中截斷在 1,536 字元）。設定 `disable-model-invocation: true` 的 skill 不會出現在清單中，成本為 0（mattpocock 的 39 個 skill 中有 24 個）。報告會標出 L1 計算了哪些欄位。若 skill 在 frontmatter 設定了 `metadata.short-description`，報告也會列出這個短版本的成本，因為部分 Codex 清單會用短描述取代完整描述。
 - **L1 是清單的完整大小，還沒套用各 host 的上限。** Claude Code 預設[把清單限制在 context window 的 1%](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)，超過之後會拿掉你最少用的 skills 的描述，所以套件太大時，代價是 skill 不再自動觸發，而不是 token 一直增加。我們在 2.1.357 版實測這個上限：1M 時約可再放 23,900 個字元的 skill，200K 時沒有空間。
@@ -191,9 +191,11 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 ```bash
 # 1. 安全安裝包裝（先掃描、擋下 CRITICAL，乾淨的才轉給 npx skills add）。
 #    加上 --skill 時只掃描、把關選到的 skills。-a/--agent、-g、--copy 會原樣轉交。
+#    安裝的就是掃描過的那個 commit。
 npx @eliot5566/skill-gate add owner/repo --skill my-skill -g --dry-run
 
-# 目標可以是：owner/repo、owner/repo/sub/path、https://github.com/owner/repo/tree/<ref>/<path>，或本機資料夾
+# 目標可以是：owner/repo、owner/repo#<分支、tag 或 commit>、owner/repo@<skill>、owner/repo/sub/path、
+#            https://github.com/owner/repo/tree/<ref>/<path>，或本機資料夾
 
 # 2. 上游更新差異稽核（只標出新的問題、token 變化和新的衝突）
 npx @eliot5566/skill-gate diff ./old-skills ./new-skills
@@ -215,6 +217,7 @@ npx @eliot5566/skill-gate . --offline --badge
 ## 安全與 Token 規則
 
 - **行為規則**（0.7.0 新增）：遠端 shell 與解碼後執行（`SG-EXEC-01..04`）、挖礦（`SG-MINE-01`）、服務與開機啟動（`SG-PERS-01`）、提升權限（`SG-PRIV-01`）、關閉安全防護（`SG-EVADE-01`）、直接連 IP 與貼文網站（`SG-NET-01/02`）、清空資料夾（`SG-DEST-01`）、agent 與錢包憑證（`SG-CRED-02`）、對使用者隱藏步驟、關閉安全規則與形似字母（`SG-INJ-03..05`）。
+- **不會默默略過**：repo 內的連結會跟進去掃描；指向 skill 外面的連結是 `SG-LINK-01`，而且絕不打開；沒掃到的檔案或 submodule 是 `SG-SCOPE-01`。
 - **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描、回報打包進來的 `node_modules`/`.venv`，以及針對防禦性安全文件的校準。
 - **三層 Token 預算**（`L1` 啟動時永遠要付的成本、`L2` 啟用時的本文、`L3` 按需載入的參考檔，加上超過 25K 的 `L3-DATA-BLOAT` 警告）。加上 `--exact` 可在有安裝 `tiktoken` 時改用本機 `o200k_base`。
 - **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。比對的是名稱和描述中的用詞，不是語意。已安裝的 skills 從 `.claude`、`.agents`、`.codex`、`.cursor`、`.gemini` 底下的 `skills` 資料夾讀取，包含家目錄，以及目前資料夾往上到 repo 根目錄。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。「Before」總量只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
@@ -223,7 +226,8 @@ npx @eliot5566/skill-gate . --offline --badge
 ## 它做不到的事
 
 - 這是針對已知手法的靜態掃描。`PASS` 代表沒找到，不代表證明安全。請看[它多常判斷錯誤](#這個判定可以相信嗎)。
-- `add` 掃描完之後，`npx skills add` 會再下載一次 repo，所以兩次之間推上去的 commit 不在保護範圍內。要排除這個可能，請先 clone，再對本機資料夾執行 `add`。
+- `add` 安裝的就是掃描過的那個 commit，所以 `npx skills update` 會讓這些 skill 停在該 commit。要更新時請再執行一次 `skill-gate add`，它會先掃描新版本。`--no-pin` 可以關掉這個行為，但掃描之後才推上去的 commit 就會在沒掃描的情況下被安裝。
+- 讀不到的檔案只會列出，不會判斷好壞：執行檔、指向 skill 外面的連結、超過 32 MB 的檔案，以及抓不到的 git submodule。
 - 透過 plugin 安裝的 skills 不包含在 `--local-only` 裡。
 
 ## 結束代碼

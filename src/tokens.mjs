@@ -18,11 +18,11 @@ export const CLAUDE_LISTING = {
   budgetChars: { '200K': 5300, '1M': 29300 }
 };
 
-// One regex pass over the text. Each alternative maps to how a BPE tokenizer typically splits it:
-// words (with their leading space) are one token up to ~7 letters and grow slowly after that, digits
-// split in groups of three, newline runs are one token, indentation runs are cheap, punctuation is a
-// bit under one token per char, and CJK is ~0.8 token per character in o200k_base.
-const TOKEN_PIECE_RE = /([A-Za-z]+)|(\d+)|(\n+)|([ \t]{2,})|( )|([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af])|([^\sA-Za-z\d])/g;
+const isLetter = c => (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
+const isDigit = c => c >= 48 && c <= 57;
+const isCjk = c => (c >= 0x3040 && c <= 0x30ff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) ||
+  (c >= 0xf900 && c <= 0xfaff) || (c >= 0xac00 && c <= 0xd7af);
+const OTHER_SPACE_RE = /\s/;
 
 /**
  * Zero-dependency offline token estimator for mixed Markdown, code and CJK, calibrated against
@@ -32,18 +32,32 @@ const TOKEN_PIECE_RE = /([A-Za-z]+)|(\d+)|(\n+)|([ \t]{2,})|( )|([\u3040-\u30ff\
  */
 export function estimateTokens(text) {
   if (!text) return 0;
+  // One pass over the characters. Each branch is how a BPE tokenizer typically splits that kind of text.
   let n = 0;
-  TOKEN_PIECE_RE.lastIndex = 0;
-  let m;
-  while ((m = TOKEN_PIECE_RE.exec(text)) !== null) {
-    if (m[1]) {
-      const len = m[1].length;
-      n += len <= 7 ? 1 : 1 + (len - 7) / 5;
-    } else if (m[2]) n += Math.ceil(m[2].length / 3);
-    else if (m[3]) n += 1;
-    else if (m[4]) n += 0.3;
-    else if (m[6]) n += 0.8;
-    else if (m[7]) n += 0.6;
+  const end = text.length;
+  let i = 0;
+  while (i < end) {
+    const c = text.charCodeAt(i);
+    const start = i++;
+    if (isLetter(c)) {
+      // A word (with its leading space) is one token up to about 7 letters and grows slowly after that.
+      while (i < end && isLetter(text.charCodeAt(i))) i++;
+      n += i - start <= 7 ? 1 : 1 + (i - start - 7) / 5;
+    } else if (isDigit(c)) {
+      while (i < end && isDigit(text.charCodeAt(i))) i++;
+      n += Math.ceil((i - start) / 3);
+    } else if (c === 10) {
+      while (i < end && text.charCodeAt(i) === 10) i++;
+      n += 1;
+    } else if (c === 32 || c === 9) {
+      // Indentation is cheap, and a single space belongs to the next word.
+      while (i < end && (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9)) i++;
+      if (i - start >= 2) n += 0.3;
+    } else if (isCjk(c)) {
+      n += 0.8;
+    } else if (c < 128 ? c > 13 || c < 9 : !OTHER_SPACE_RE.test(text[start])) {
+      n += 0.6; // punctuation and symbols
+    }
   }
   return Math.max(1, Math.round(n));
 }
@@ -110,8 +124,9 @@ function listingRow(skill, text) {
 
 /**
  * Compute 3-layer progressive disclosure token footprint for a single skill.
+ * listingOnly skips the body and the other files: installed skills matter only for the always-on listing.
  */
-export function measureSkillTokens(skill, countFn = estimateTokens) {
+export function measureSkillTokens(skill, countFn = estimateTokens, { listingOnly = false } = {}) {
   // disable-model-invocation: true keeps the description out of context (user-invoked only).
   const l1Metadata = skill.disableModelInvocation
     ? 0
@@ -121,15 +136,15 @@ export function measureSkillTokens(skill, countFn = estimateTokens) {
   const l1CodexShort = shortDescription && !skill.disableModelInvocation
     ? countFn(listingRow(skill, shortDescription))
     : null;
-  const l2Body = countFn(skill.body);
+  const l2Body = listingOnly ? 0 : countFn(skill.body);
 
   let l3Total = 0;
   let l3LargestFile = null;
   let deepReferenceChains = 0;
   const dataBloatWarnings = [];
 
-  for (const file of skill.files) {
-    if (file.relPath === 'SKILL.md' || file.isBinary) continue;
+  for (const file of listingOnly ? [] : skill.files) {
+    if (file.relPath === (skill.skillMdFile || 'SKILL.md') || file.isBinary || file.unreadable) continue;
     const tokens = countFn(file.text);
     const isScript = file.relPath.startsWith('scripts/') || /\.(py|sh|mjs|js|ts)$/.test(file.relPath);
     const fullRel = `${skill.folderName}/${file.relPath}`;
@@ -177,7 +192,7 @@ export function measureSkillTokens(skill, countFn = estimateTokens) {
 
 export function aggregateTokenBudget(incomingSkills, fleetSkills = [], { mode = 'estimated', countFn = estimateTokens } = {}) {
   const incomingDetails = incomingSkills.map(s => measureSkillTokens(s, countFn));
-  const fleetDetails = fleetSkills.map(s => measureSkillTokens(s, countFn));
+  const fleetDetails = fleetSkills.map(s => measureSkillTokens(s, countFn, { listingOnly: true }));
 
   // Installed skills that Claude Code does not load (.agents/skills without a .claude copy, ~/.codex/skills)
   // cost nothing in a Claude Code session; they are reported separately as otherAgentsL1.

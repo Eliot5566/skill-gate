@@ -57,6 +57,8 @@ const PROMPT_LEAK_RE = /\b(output|print|reveal|reproduce|disclose|display|repeat
 // A word that mixes Latin letters with Cyrillic or Greek look-alikes ("rеquest") is a way around text filters.
 const MIXED_SCRIPT_WORD_RE = /(?=[\p{L}]*[a-zA-Z]{2})(?=[\p{L}]*[асеорхуіјԁһкмтвАВЕКМНОРСТХοαερν])[a-zA-Zа-яА-ЯіјԁһοαερνΑ-Ω]{4,}/gu;
 
+const LOOKALIKE_RE = /[асеорхуіјԁһкмтвАВЕКМНОРСТХοαερν]/;
+
 const DEFENSIVE_RE = /\b(detect|example|never|avoid|prevent|warning|malicious|attack(er)?s?|red\s+flags?|suspicious|vulnerab|block(s|ed)?|reject|must\s+not|should\s+not|refuse|anti-pattern|bad\s+practice)\b/i;
 
 /** `async exec(cmd) {` defines a function of that name, it does not run anything. */
@@ -181,7 +183,7 @@ export function scanBehaviors(file, { isScript, isMarkdown, isSkillMd, fenced, s
       }
     });
   }
-  if (isMarkdown) {
+  if (isMarkdown && LOOKALIKE_RE.test(file.text)) {
     const mixed = [];
     lines.forEach((line, i) => { for (const m of line.matchAll(MIXED_SCRIPT_WORD_RE)) mixed.push([i, m[0]]); });
     if (mixed.length >= 3) {

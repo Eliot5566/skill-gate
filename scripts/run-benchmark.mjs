@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Scan the candidate repos and write benchmarks/leaderboard.json with the first --top repos that contain a SKILL.md.
 // Usage: node scripts/run-benchmark.mjs [--top 100] [--jobs 6] [--candidates <json>] [--out <json>] [--reports-dir <dir>] [--repos-dir <dir>]
-// Zero dependencies: shallow-clones with the system git and deletes each clone after its scan.
+// Zero dependencies: downloads as the CLI does, with the system git, and deletes each clone after its scan.
 // --repos-dir keeps the clones and reuses them, to compare two scanner versions on the same commits.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { VERSION } from '../src/index.mjs';
+import { fetchRepo } from '../src/source.mjs';
 import { safeEvidence } from '../src/reporter.mjs';
 
 const run = promisify(execFile);
@@ -25,6 +26,7 @@ const reposDir = opt('--repos-dir', null);
 const candidates = JSON.parse(fs.readFileSync(opt('--candidates', path.join(root, 'benchmarks', 'candidates.json')), 'utf8'));
 for (const d of [reportsDir, reposDir]) if (d) fs.mkdirSync(d, { recursive: true });
 
+process.env.GIT_LFS_SKIP_SMUDGE = '1'; // large files are not text
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-gate-bench-'));
 // Compare against an empty fleet so results do not depend on skills installed on this machine.
 const emptyFleet = path.join(work, 'empty-fleet');
@@ -33,8 +35,10 @@ fs.mkdirSync(emptyFleet);
 async function scan({ repo, stars }) {
   const dir = path.join(reposDir || work, repo.replace('/', '__'));
   try {
-    if (!fs.existsSync(path.join(dir, '.git'))) await run('git', ['clone', '--depth', '1', '--quiet', `https://github.com/${repo}.git`, dir],
-      { timeout: 240_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' } });
+    if (!fs.existsSync(path.join(dir, '.git'))) {
+      fs.mkdirSync(dir, { recursive: true });
+      await fetchRepo({ slug: repo }, dir);
+    }
     const commit = (await run('git', ['-C', dir, 'rev-parse', 'HEAD'])).stdout.trim();
     // The CLI exits 1/2 on WARN/BLOCK, which execFile reports as an error that still carries stdout.
     const res = await run(process.execPath, [cli, dir, '--offline', '--fleet', emptyFleet, '--json'],

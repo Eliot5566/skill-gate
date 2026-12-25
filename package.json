@@ -21,7 +21,7 @@
     ".": "./src/index.mjs"
   },
   "scripts": {
-    "test": "node test/run-tests.mjs",
+    "test": "node test/run-tests.mjs && node --test test/discovery.test.mjs test/source.test.mjs",
     "demo": "node bin/skill-gate.mjs fixtures/incoming-pack --fleet fixtures/installed-fleet",
     "leaderboard": "node scripts/build-leaderboard.mjs",
     "benchmark": "node scripts/run-benchmark.mjs"

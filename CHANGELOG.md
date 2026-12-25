@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+**Closes ways to get `PASS` without being scanned.** Each of these was installed by `npx skills add` but not seen, or not fully seen, by skill-gate:
+- `add` now installs the exact commit it scanned. Before, `npx skills add` downloaded the repo again and could get a newer one. `npx skills update` therefore leaves these skills alone; run `skill-gate add` again to update, or use `--no-pin`.
+- A `skill.md` in lower case, a linked `SKILL.md`, skills more than 6 folders deep, and skills in folders named `build`, `dist` or `venv`.
+- Folders linked in from elsewhere in the repo. They are now scanned like real ones.
+- Links that leave the skill (`SG-LINK-01`, `CRITICAL` when they point at a credential file). They are no longer opened, so `--ai-review` cannot send their target to Claude.
+- Git submodules: fetched where skills are expected, and reported when that fails (`SG-SCOPE-01`).
+- UTF-16 text, and programs with a text extension such as `notes.md`.
+- Per-host copies of a skill are judged by their own frontmatter, so `allowed-tools: Bash` in one copy is found.
+- More than 10 base64 blocks in one file. A web page packed in base64 is `HIGH`, not `CRITICAL`.
+- `diff` ignores `skill-gate-ignore` comments, and notices a binary that was swapped for one of the same size.
+
+Also new
+- Targets can name a branch, tag or commit: `owner/repo#v1.2`, `owner/repo@v1.2.3`.
+- `--skill` and `owner/repo@skill` also work for a plain scan. Before, a scan ignored `--skill`.
+- A scan started from a git hook no longer risks running git commands in the hook's own repository.
+- Large repos scan faster. Downloads are removed after Ctrl+C.
+
+Inside
+- The security rules are split by topic in `src/rules/`, and the command line in `src/cli/`. See `CONTRIBUTING.md`.
+
 ## 0.8.0
 
 - `--ai-review`: your own Claude Code reads each skill for harm that has no pattern to match. Off by default. It can only add findings, and each one must quote text that is in the file. First measurement on 40 skills: 20 of 20 malicious and 2 of 20 harmless flagged.

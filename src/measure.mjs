@@ -130,7 +130,7 @@ export async function measureSkills({ skills, live = false, task = null, runs = 
       if (!on) return;
       for (const s of skills) {
         for (const f of s.files) {
-          if (f.isBinary) continue;
+          if (f.isBinary || f.unreadable) continue;
           const to = path.join(skillsDir, s.name, f.relPath);
           if (!to.startsWith(skillsDir + path.sep)) continue;
           fs.mkdirSync(path.dirname(to), { recursive: true });
