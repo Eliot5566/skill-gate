@@ -9,11 +9,11 @@ Run the scanner with `npx`. It needs Node.js 18+, and git for GitHub repos.
 
 | Goal | Command |
 | :--- | :--- |
-| Scan, then install if clean | `npx -y @eliot5566/skill-gate add owner/repo -g` |
-| Install one skill from a pack | `npx -y @eliot5566/skill-gate add owner/repo --skill name -g` |
-| Scan only | `npx -y @eliot5566/skill-gate owner/repo` |
-| Audit installed skills | `npx -y @eliot5566/skill-gate --local-only` |
-| Compare two versions | `npx -y @eliot5566/skill-gate diff ./old ./new` |
+| Scan, then install if clean | `npx -y @eliot5566/skill-gate@0.8.0 add owner/repo -g` |
+| Install one skill from a pack | `npx -y @eliot5566/skill-gate@0.8.0 add owner/repo --skill name -g` |
+| Scan only | `npx -y @eliot5566/skill-gate@0.8.0 owner/repo` |
+| Audit installed skills | `npx -y @eliot5566/skill-gate@0.8.0 --local-only` |
+| Compare two versions | `npx -y @eliot5566/skill-gate@0.8.0 diff ./old ./new` |
 
 ## Acting on the verdict
 

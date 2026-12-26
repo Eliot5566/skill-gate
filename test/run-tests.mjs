@@ -723,6 +723,9 @@ async function run() {
     assert.equal(JSON.parse(read('plugins/skill-gate/.claude-plugin/plugin.json')).version, VERSION);
     for (const f of ['examples/skill-gate-workflow.yml', 'README.md', 'README.zh-TW.md']) assert.ok(read(f).includes(`Eliot5566/skill-gate@v${VERSION}`), f);
     assert.ok(read('CHANGELOG.md').includes(`## ${VERSION}\n`));
+    // The plugin directory rejects a launcher without an exact version.
+    const calls = read('plugins/skill-gate/skills/skill-gate/SKILL.md').match(/skill-gate(@[\d.]+)?(?= (?:add|diff|owner|--local-only))/g);
+    assert.ok(calls.length >= 5 && calls.every(c => c === `skill-gate@${VERSION}`), calls.join());
   });
 
   await test('add: forwards --agent and --copy, and reads owner/repo@skill', async () => {
