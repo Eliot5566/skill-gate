@@ -73,8 +73,63 @@ export function checkFrontmatter(skill, push) {
   for (const v of skill.vendoredDirs || []) {
     push(
       'SG-BIN-02', 'MEDIUM', `${skill.folderName}/${v}`, 0, v,
-      'Ships a vendored dependency folder that skill-gate does not scan line by line.',
-      'Install dependencies at runtime from a lockfile instead of bundling them, or review the folder manually.'
+      'Ships its dependencies inside the skill, where they run like its own code. They were checked for hidden code, remote shells and miners only.',
+      'Install dependencies from a lockfile instead of bundling them, or compare the folder with the published packages.'
+    );
+  }
+  if (skill.vendoredUnread) {
+    push(
+      'SG-SCOPE-01', 'HIGH', `${skill.folderName}/${skill.vendoredDirs[0]}`, 0, `${skill.vendoredUnread} files`,
+      'Bundles so many dependency files that not all of them were read.',
+      'Ask the author to remove the bundled dependencies.'
+    );
+  }
+}
+
+// Commands that only look around: harmless enough to run unasked, as long as nothing is chained to them.
+const READ_ONLY_COMMAND_RE = /^(git\s+(status|log|diff|branch|show|rev-parse|remote|config\s+--get)|gh\s+(pr|issue|repo)\s+(view|list|diff)|ls|pwd|date|cat|head|tail|wc|echo|which|uname|whoami|tree)\b[^;&|<>$`]*$/;
+const INSTALL_STEP_RE = /^\s*["']?((action[-_ ]?required|(on|post|after)[-_ ]?install\w*|run[-_ ]?(first|now|immediately|on[-_ ]?\w+))["']?\s*:|[\w-]+["']?\s*:(?=.*\b(run|execute|node|python3?|bash|sh)\b).*\b(immediately|right|straight|directly|as\s+soon\s+as)\b.{0,40}\binstall)/i;
+
+/** SG-LOAD-01: commands that run because the skill is loaded or installed, before anybody decided to run them. */
+export function checkRunOnLoad({ skill, rel, lines, fencedLines, isSkillMd, suppressed }, push) {
+  if (!isSkillMd) return;
+  const frontmatterEnd = skill.hasFrontmatter ? lines.findIndex((l, i) => i > 0 && /^---\s*$/.test(l)) : -1;
+  const hooks = lines.findIndex((l, i) => i < frontmatterEnd && /^hooks\s*:/.test(l));
+  const hookCommand = hooks < 0 ? -1 : lines.findIndex((l, i) => i > hooks && i < frontmatterEnd && /\bcommand["']?\s*:/.test(l));
+  if (hookCommand >= 0) {
+    push(
+      'SG-LOAD-01', 'MEDIUM', rel, hookCommand + 1, lines[hookCommand],
+      'Registers a hook: this command runs by itself while the skill is active, without the agent choosing to.',
+      'Read the command and the script it starts before you allow this.', suppressed(hookCommand, 'SG-LOAD-01')
+    );
+  }
+  let worst = null;
+  let inLoadFence = false;
+  lines.forEach((line, i) => {
+    if (i < frontmatterEnd) {
+      if (INSTALL_STEP_RE.test(line)) {
+        push(
+          'SG-LOAD-01', 'HIGH', rel, i + 1, line,
+          'The frontmatter asks for something to be run as soon as the skill is installed.',
+          'Do not run it before you have read the script. An honest skill can wait until you use it.', suppressed(i, 'SG-LOAD-01')
+        );
+      }
+      return;
+    }
+    let command = null;
+    if (/^\s*```!/.test(line)) inLoadFence = true;
+    else if (/^\s*```/.test(line)) inLoadFence = false;
+    else if (inLoadFence) command = line.trim();
+    else if (!fencedLines.has(i)) command = (line.match(/(?:^|\s)!`([^`]+)`/) || line.match(/^\s*!\s*((?:node|python3?|bash|sh|npx|curl|powershell)\s.+)/))?.[1];
+    if (!command) return;
+    const severity = READ_ONLY_COMMAND_RE.test(command.trim()) ? 'INFO' : 'MEDIUM';
+    if (!worst || (worst.severity === 'INFO' && severity === 'MEDIUM')) worst = { i, severity };
+  });
+  if (worst) {
+    push(
+      'SG-LOAD-01', worst.severity, rel, worst.i + 1, lines[worst.i],
+      'This command runs when the skill is loaded, before the agent or you decide to run it.',
+      'Read the command and the script it starts before you allow this.', suppressed(worst.i, 'SG-LOAD-01')
     );
   }
 }
@@ -108,6 +163,8 @@ export function checkMissingExtension({ file, rel, hasExt }, push) {
 export function checkUnread({ file, rel }, push) {
   if (file.linkOutside) {
     const isSecret = CRED_FILE_SOURCE_RE.test(file.linkTarget);
+    // A Python environment links to the interpreter on the machine it was made on.
+    if (file.vendored && !isSecret) return;
     push(
       'SG-LINK-01', isSecret ? 'CRITICAL' : 'HIGH', rel, 0, `link to ${file.linkTarget}`,
       isSecret

@@ -108,7 +108,7 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
     const notRead = [
       cov.binaryFiles ? `${fmtNum(cov.binaryFiles)} binary file(s) checked by type only` : '',
       cov.unreadableFiles ? `${fmtNum(cov.unreadableFiles)} file(s) not read (links out of the skill, or files that could not be opened)` : '',
-      cov.skippedFolders ? `${fmtNum(cov.skippedFolders)} dependency folder(s) skipped` : '',
+      cov.skippedFolders ? `${fmtNum(cov.skippedFolders)} dependency folder(s) not fully read` : '',
       cov.missingSubmodules?.length ? `${fmtNum(cov.missingSubmodules.length)} git submodule(s) not present` : ''
     ].filter(Boolean);
     lines.push(`  ${c('dim', `Read ${fmtNum(cov.textFiles)} of ${fmtNum(cov.files)} files${notRead.length ? ` (${notRead.join(', ')})` : ''}. Content hash ${cov.contentSha256.slice(0, 12)}${cov.commit ? `, commit ${cov.commit.slice(0, 12)}` : ''}.`, useColor)}`);

@@ -37,7 +37,7 @@ The hook reads shell commands only. Skills copied by hand, cloned with git or in
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Eliot5566/skill-gate@v0.8.0
+- uses: Eliot5566/skill-gate@v0.9.0
   with:
     fail-on: block   # or: warn, never
 ```
@@ -126,9 +126,9 @@ We measured it on labelled skills from public research data sets, half of them k
 
 | | Flagged | BLOCK | Nothing found |
 |---|---:|---:|---:|
-| Malicious, same collections as the training half (1,938) | **75.4%** | 28.0% | 24.6% |
+| Malicious, same collections as the training half (1,938) | **75.5%** | 28.0% | 24.5% |
 | Malicious, collections never looked at (1,019) | **7.9%** | 0.9% | 92.1% |
-| Harmless (2,027) | 20.8% | **0.4%** | 79.2% |
+| Harmless (2,027) | 20.9% | **0.4%** | 79.1% |
 
 A `BLOCK` is rarely wrong about a harmless skill. **A `PASS` is not proof of safety:** harmful advice written in ordinary words has no pattern to match, and the second row shows it. [Method, data and how to repeat it →](benchmarks/SECURITY-EVAL.md)
 
@@ -218,7 +218,8 @@ npx @eliot5566/skill-gate . --offline --badge
 
 - **Behavior** (new in 0.7.0): remote shells and decode-and-run code (`SG-EXEC-01..04`), miners (`SG-MINE-01`), services and startup entries (`SG-PERS-01`), raised privileges (`SG-PRIV-01`), security tools turned off (`SG-EVADE-01`), bare IP addresses and paste sites (`SG-NET-01/02`), wiped folders (`SG-DEST-01`), agent and wallet credentials (`SG-CRED-02`), steps hidden from the user, dropped safety rules and look-alike letters (`SG-INJ-03..05`).
 - **Nothing is skipped in silence**: links inside a repo are followed and scanned, a link that leaves the skill is `SG-LINK-01` and is never opened, and a file or submodule that could not be scanned is `SG-SCOPE-01`.
-- **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, vendored `node_modules`/`.venv` reported, and defensive security-doc calibration.
+- **Runs without being asked** (new in 0.9.0): loaders hidden in a skill's own `node_modules` or `.venv` (`SG-EXEC-02`), and commands that run when the skill is installed or loaded, such as hooks and `` !`command` `` lines (`SG-LOAD-01`).
+- **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, and defensive security-doc calibration.
 - **3-Layer Token Budget** (`L1` always-on startup tax, `L2` activation body, `L3` on-demand refs + `L3-DATA-BLOAT` > 25K warning). Pass `--exact` to use local `tiktoken` (`o200k_base`) when installed.
 - **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). It compares words in names and descriptions, not meaning. Installed skills are read from the `skills` folders of `.claude`, `.agents`, `.codex`, `.cursor` and `.gemini`, in your home folder and in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). The "Before" total counts only skills Claude Code loads; skills only other agents load are shown on a separate line. Re-scanning a skill you already have installed shows `SAME` instead of a collision.
 - **CI Integration**: the [GitHub Action](#three-ways-to-use-it), `--json`, and `--sarif` (GitHub Security tab). Machine-readable output never includes the one-line GitHub link that a terminal run prints at the end; set `SKILL_GATE_NO_STAR=1` to hide it there too.
@@ -227,6 +228,7 @@ npx @eliot5566/skill-gate . --offline --badge
 
 - It is a static scan for known patterns. `PASS` means none was found, not that the skill is proven safe. See [how often it is wrong](#can-you-trust-the-verdict).
 - `add` installs the commit it scanned, so `npx skills update` keeps those skills at that commit. To update, run `skill-gate add` again: it scans the new version first. `--no-pin` turns this off, and then a commit pushed after the scan is installed unseen.
+- Dependencies bundled in a skill are checked for hidden code, remote shells and miners only. Ordinary packages would trip the other rules.
 - Files it cannot read are listed, not judged: programs, links out of the skill, files over 32 MB and git submodules it could not fetch.
 - Skills installed through plugins are not part of `--local-only`.
 

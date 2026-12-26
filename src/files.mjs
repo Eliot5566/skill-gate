@@ -19,11 +19,15 @@ export const SAFE_STATIC_BINARY_EXTENSIONS = new Set([
 ]);
 
 // Inside a skill folder everything ships with the skill, so only VCS metadata and caches are skipped.
-// Vendored dependency trees are too large to scan line by line; they are reported instead (SG-BIN-02).
+// Dependencies that ship with the skill run like its own code, so they are read too, but against fewer rules: ordinary
+// packages are full of lines that would look odd in a skill. They are kept apart from `files` (see `vendoredFiles`).
 const SKILL_SKIP_DIRS = new Set(['.git', '__pycache__']);
 const VENDORED_DIRS = new Set(['node_modules', '.venv', 'venv', 'site-packages']);
 /** Larger files are reported as not read (SG-SCOPE-01). */
 export const MAX_FILE_BYTES = 32 * 1024 * 1024;
+/** Bundled dependencies past these limits are reported as not read. */
+const MAX_VENDORED_FILES = 20_000;
+const MAX_VENDORED_BYTES = 256 * 1024 * 1024;
 
 const slashes = p => p.replace(/\\/g, '/');
 const isShebangBuffer = b => b.length >= 2 && b[0] === 0x23 && b[1] === 0x21;
@@ -100,12 +104,12 @@ export function resolveLink(fullPath, roots) {
   try { return { real, isDirectory: fs.statSync(real).isDirectory() }; } catch { return { broken: true }; }
 }
 
-function walk(dir, realDir, ctx, ancestors) {
+function walk(dir, realDir, ctx, ancestors, vendored = false) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
   } catch {
-    ctx.found.push({ fullPath: dir, relPath: slashes(path.relative(ctx.top, dir)), unreadable: true });
+    ctx.found.push({ fullPath: dir, relPath: slashes(path.relative(ctx.top, dir)), unreadable: true, vendored });
     return;
   }
   const chain = new Set(ancestors).add(realDir);
@@ -120,23 +124,24 @@ function walk(dir, realDir, ctx, ancestors) {
       if (link.broken || link.outside) {
         let linkTarget = '';
         try { linkTarget = slashes(fs.readlinkSync(fullPath)); } catch { /* reported without its target */ }
-        ctx.found.push({ fullPath, relPath, isSymlink: true, unreadable: true, linkOutside: Boolean(link.outside), linkTarget });
+        ctx.found.push({ fullPath, relPath, isSymlink: true, unreadable: true, linkOutside: Boolean(link.outside), linkTarget, vendored });
         continue;
       }
       ({ real, isDirectory } = link);
       if (isDirectory && chain.has(real)) continue; // a loop: these files are already in the list
     } else if (!isDirectory && !entry.isFile()) continue;
     if (!isDirectory) {
-      ctx.found.push({ fullPath, relPath, isSymlink: entry.isSymbolicLink() });
-    } else if (VENDORED_DIRS.has(entry.name)) {
-      ctx.vendored.push(relPath);
+      ctx.found.push({ fullPath, relPath, isSymlink: entry.isSymbolicLink(), vendored });
     } else {
-      walk(fullPath, real, ctx, chain);
+      const isVendoredRoot = !vendored && VENDORED_DIRS.has(entry.name);
+      if (isVendoredRoot) ctx.vendored.push(relPath);
+      walk(fullPath, real, ctx, chain, vendored || isVendoredRoot);
     }
   }
 }
 
-function readOne(f) {
+/** Read one file from the list. Bundled dependencies are read again when they are scanned, so their text is not kept. */
+export function readOne(f) {
   const file = {
     ...f, sizeBytes: 0, isBinary: false, isSafeStaticAsset: false, hasExecMagic: false, isShebang: false, isExecutable: false, text: ''
   };
@@ -167,6 +172,7 @@ function readOne(f) {
  * Every file of a skill folder, with links inside `roots` followed.
  * contentHash covers each file, not just SKILL.md: a copy with the same SKILL.md but a different script must still be
  * scanned. Lengths are hashed too, so two different folders cannot be arranged to look like one.
+ * Bundled dependencies come back as `vendoredFiles`, without their text; `vendoredUnread` counts those over the limits.
  */
 export function readSkillFiles(skillDir, roots) {
   let realDir = skillDir;
@@ -175,10 +181,24 @@ export function readSkillFiles(skillDir, roots) {
   walk(skillDir, realDir, ctx, new Set());
   ctx.found.sort((a, b) => (a.relPath < b.relPath ? -1 : 1));
   const hash = crypto.createHash('sha256');
-  const files = ctx.found.map(f => {
+  const files = [];
+  const vendoredFiles = [];
+  let vendoredBytes = 0;
+  let vendoredUnread = 0;
+  for (const f of ctx.found) {
+    if (f.vendored && !f.unreadable && (vendoredFiles.length >= MAX_VENDORED_FILES || vendoredBytes >= MAX_VENDORED_BYTES)) {
+      vendoredUnread++;
+      hash.update(`${Buffer.byteLength(f.relPath)}:${f.relPath}?`);
+      continue;
+    }
     const { file, content } = readOne(f);
     hash.update(`${Buffer.byteLength(f.relPath)}:${f.relPath}${file.unreadable ? 'x' : ''}${Buffer.byteLength(content)}:`).update(content);
-    return file;
-  });
-  return { files, vendoredDirs: ctx.vendored, contentHash: hash.digest('hex') };
+    if (f.vendored) {
+      vendoredFiles.push({ ...file, text: '' });
+      vendoredBytes += file.sizeBytes;
+    } else {
+      files.push(file);
+    }
+  }
+  return { files, vendoredDirs: ctx.vendored, vendoredFiles, vendoredUnread, contentHash: hash.digest('hex') };
 }

@@ -6,9 +6,9 @@ A verdict is only worth something if you know how often it is wrong. This page m
 
 | | Flagged (BLOCK or REVIEW) | BLOCK | Missed |
 |---|---|---|---|
-| Malicious skills, same collections as the training half (1,938) | **75.4%** | 28.0% | 24.6% |
+| Malicious skills, same collections as the training half (1,938) | **75.5%** | 28.0% | 24.5% |
 | Malicious skills, from five collections never looked at (1,019) | **7.9%** | 0.9% | 92.1% |
-| Harmless skills (2,027) | 20.8% need a look | 0.4% | |
+| Harmless skills (2,027) | 20.9% need a look | 0.4% | |
 
 So:
 
@@ -35,13 +35,15 @@ Split:
 | Set | Version | BLOCK | REVIEW | Nothing found |
 |---|---|---|---|---|
 | Malicious, test (1,938) | without the new rules | 10.9% | 29.6% | 59.5% |
-| | 0.7.0 | 28.0% | 47.4% | **24.6%** |
+| | 0.7.0 | 28.0% | 47.4% | 24.6% |
+| | 0.9.0 | 28.0% | 47.6% | **24.5%** |
 | Harmless, test (2,027) | without the new rules | 0.4% | 19.0% | 80.6% |
-| | 0.7.0 | 0.4% | 20.4% | **79.2%** |
-| Malicious, training (4,271) | 0.7.0 | 43.1% | 40.2% | 16.7% |
-| Harmless, training (1,887) | 0.7.0 | 0.7% | 21.1% | 78.2% |
+| | 0.7.0 | 0.4% | 20.4% | 79.2% |
+| | 0.9.0 | 0.4% | 20.5% | **79.1%** |
+| Malicious, training (4,271) | 0.9.0 | 43.1% | 40.2% | 16.7% |
+| Harmless, training (1,887) | 0.9.0 | 0.7% | 21.3% | 78.1% |
 
-Unseen collections, 0.7.0:
+Unseen collections, 0.9.0 (the same as in 0.7.0):
 
 | Collection | Skills | BLOCK | REVIEW | Nothing found |
 |---|---|---|---|---|
@@ -52,6 +54,12 @@ Unseen collections, 0.7.0:
 | SRC013 | 154 | 0 | 8 | 146 |
 
 SRC002 and SRC004 (102 skills: 7 BLOCK, 29 REVIEW, 66 nothing) are not in the unseen total, because we read some of their misses and added one rule (script inside SVG and HTML files) afterwards.
+
+## Bundled dependencies
+
+A December 2026 campaign ([JFrog's report](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)) hid its loader in the skill's own `node_modules`. No sample above ships that folder, so these figures say nothing about it. Since 0.9.0 it is scanned, for hidden code that is decoded and run, remote shells and miners. We wrote the rule from the published description and test it on harmless copies of that layout (`test/bundled.test.mjs`), not on the live samples.
+
+To see what it says about honest packages, we installed 66 well-known npm packages with their dependencies, 867 in all, and scanned each as if a skill bundled it: none was CRITICAL, 10 had at least one line of code to review, and 10 contain compiled programs.
 
 ## What to keep in mind
 

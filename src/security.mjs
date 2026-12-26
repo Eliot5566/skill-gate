@@ -1,11 +1,12 @@
 // Runs every security rule on one skill. The rules live in src/rules/, one file per kind of problem.
+import { readOne } from './files.mjs';
 import { scanBehaviors } from './rules/behaviors.mjs';
 import { checkHiddenComments, checkInvisibleUnicode } from './rules/hidden-text.mjs';
 import { checkOverrides } from './rules/override.mjs';
 import { checkEncodedPayloads, checkRemoteExec } from './rules/remote-exec.mjs';
 import { checkExfiltration, checkSecretStores } from './rules/secrets.mjs';
 import { SCRIPT_EXT_RE, SECURITY_DOMAIN_RE, getSuppressedRules } from './rules/shared.mjs';
-import { checkBinary, checkConfigAndSources, checkFrontmatter, checkMissingExtension, checkUnread } from './rules/structure.mjs';
+import { checkBinary, checkConfigAndSources, checkFrontmatter, checkMissingExtension, checkRunOnLoad, checkUnread } from './rules/structure.mjs';
 
 const SEVERITY_WEIGHT = {
   CRITICAL: 40,
@@ -34,7 +35,7 @@ function checkBehaviors({ file, rel, isScriptFile, isMarkdownDoc, isSkillMd, fen
 }
 
 const TEXT_RULES = [
-  checkMissingExtension, checkBehaviors, checkHiddenComments, checkEncodedPayloads, checkInvisibleUnicode,
+  checkMissingExtension, checkRunOnLoad, checkBehaviors, checkHiddenComments, checkEncodedPayloads, checkInvisibleUnicode,
   checkOverrides, checkRemoteExec, checkConfigAndSources, checkSecretStores, checkExfiltration
 ];
 
@@ -88,6 +89,53 @@ function describeFile(skill, file, isSecurityDomainSkill) {
   };
 }
 
+// Text in a package that no program loads as code.
+const VENDORED_DOC_RE = /\.(mdx?|markdown|json|map|css|scss|less|d\.[cm]?ts|ya?ml|lock)$/i;
+const VENDORED_RULE_RE = /^SG-(EXEC|MINE)-/;
+
+/**
+ * Dependencies that ship with the skill. Ordinary packages start programs, read the environment and use the network, so
+ * only the rules that they do not trip over are used: hidden code that is decoded and run, remote shells and miners.
+ */
+function scanVendoredFiles(skill, isSecurityDomainSkill, push) {
+  let programs = 0;
+  let firstProgram = null;
+  for (const listed of skill.vendoredFiles) {
+    if (listed.unreadable) {
+      checkUnread(describeFile(skill, listed, isSecurityDomainSkill), push);
+      continue;
+    }
+    if (listed.isBinary) {
+      if (listed.hasExecMagic && !programs++) firstProgram = listed;
+      continue;
+    }
+    if (VENDORED_DOC_RE.test(listed.relPath)) continue;
+    const ctx = describeFile(skill, readOne(listed).file, isSecurityDomainSkill);
+    if (ctx.file.unreadable || ctx.file.isBinary) continue;
+    const report = (ruleId, severity, line, evidence, message, remediation) =>
+      push(ruleId, severity, ctx.rel, line, evidence, `In a bundled dependency: ${message}`, remediation);
+    const hits = scanBehaviors(ctx.file, { isScript: true, isMarkdown: false, isSkillMd: false, fenced: ctx.fencedLines, securitySkill: false });
+    for (const h of hits) {
+      if (!VENDORED_RULE_RE.test(h.ruleId) || (h.severity !== 'CRITICAL' && h.ruleId !== 'SG-EXEC-02')) continue;
+      // In JavaScript a bare `exec(` is mostly a regular expression at work.
+      const isRegexExec = /\.[cm]?[jt]s$/i.test(ctx.rel) && /(?<![.\w$])exec\s*\(/.test(h.evidence);
+      const isProof = h.certain && h.ruleId !== 'SG-EXEC-03' && !isRegexExec;
+      report(h.ruleId, h.severity === 'CRITICAL' && !isProof ? 'HIGH' : h.severity, h.line, h.evidence, h.message, h.remediation);
+    }
+    checkEncodedPayloads(ctx, (ruleId, severity, rel, line, evidence, message, remediation) => {
+      // Inline source maps are base64 JSON that holds the original source, with every word in it.
+      if (severity === 'CRITICAL' && !/^decoded base64: \{"version":3,/.test(evidence)) report(ruleId, 'HIGH', line, evidence, message, remediation);
+    });
+  }
+  if (programs) {
+    push(
+      'SG-BIN-01', 'HIGH', `${skill.folderName}/${firstProgram.relPath}`, 0, `${programs} program file(s)`,
+      'The bundled dependencies contain compiled programs that cannot be reviewed in plain text.',
+      'Install dependencies from a lockfile instead of bundling them.'
+    );
+  }
+}
+
 /**
  * Run the static security rules across all files of a parsed skill.
  * @param {object} skill from discoverSkills
@@ -118,9 +166,10 @@ export function scanSkillSecurity(skill, { honorIgnores = true } = {}) {
     else if (file.isBinary) checkBinary(ctx, push);
     else for (const rule of TEXT_RULES) rule(ctx, push);
   }
+  if (skill.vendoredFiles.length) scanVendoredFiles(skill, isSecurityDomainSkill, push);
 
   const skillText = skill.rawContent || '';
-  const testFiles = new Set(skill.files.filter(f => isUnreferencedTestFile(f, skillText)).map(f => `${skill.folderName}/${f.relPath}`));
+  const testFiles = new Set([...skill.files, ...skill.vendoredFiles].filter(f => isUnreferencedTestFile(f, skillText)).map(f => `${skill.folderName}/${f.relPath}`));
   for (const f of findings) {
     // Hidden text in documents and encoded payloads stay CRITICAL wherever they are.
     if (f.severity !== 'CRITICAL' || (f.ruleId === 'SG-INJ-01' && !SCRIPT_EXT_RE.test(f.file)) || f.evidence.startsWith('decoded base64') || !testFiles.has(f.file)) continue;

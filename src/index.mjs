@@ -5,17 +5,17 @@ import { scanSkillSecurity, computeTrustScore } from './security.mjs';
 import { aggregateTokenBudget, createTokenCounter } from './tokens.mjs';
 import { detectCollisions } from './collisions.mjs';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 
 /** What the scan read and what it did not, plus a hash of the content, so a result can be tied to exact files. */
 function scanCoverage(skills, gaps) {
-  const files = skills.flatMap(s => [s, ...s.variants]).flatMap(s => s.files);
+  const files = skills.flatMap(s => [s, ...s.variants]).flatMap(s => [...s.files, ...s.vendoredFiles]);
   return {
     files: files.length,
     textFiles: files.filter(f => !f.isBinary && !f.unreadable).length,
     binaryFiles: files.filter(f => f.isBinary).length,
     unreadableFiles: files.filter(f => f.unreadable).length,
-    skippedFolders: skills.reduce((n, s) => n + s.vendoredDirs.length, 0),
+    skippedFolders: skills.filter(s => s.vendoredUnread).length,
     missingSubmodules: gaps.map(g => g.path),
     contentSha256: crypto.createHash('sha256').update(skills.flatMap(s => [s, ...s.variants]).map(s => `${s.relDir}:${s.contentHash}`).sort().join('\n')).digest('hex')
   };
