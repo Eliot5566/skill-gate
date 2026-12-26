@@ -29,6 +29,14 @@ const SCRIPT_RULES = [
     'Installs something that keeps running after the task: a service, scheduled job, login item or interpreter hook.', 'Read what gets installed and how to remove it before you allow this.'],
   ['SG-PERS-01', 'HIGH', /((>>?\s*["']?(~|\$\{?HOME\}?)\/\.(bashrc|zshrc|profile|bash_profile|zprofile|zshenv))|(open|write_text|appendFile(Sync)?|writeFile(Sync)?|Path)\([^\n]*\.(bashrc|zshrc|profile|bash_profile|zprofile|zshenv)\b)/,
     'Changes a shell startup file, so its code runs in every new terminal.', 'Read what gets added and how to remove it before you allow this.'],
+  ['SG-PERS-01', 'HIGH', /(["']Start Menu["']|Start Menu\\{1,2}Programs\\{1,2}Startup|["']shell:startup["'])/i,
+    'Uses the Windows startup folder, so a program starts at every login.', 'Read what gets put there and how to remove it before you allow this.'],
+  ['SG-PRIV-01', 'MEDIUM', /(\bchmod[ \t]+(-R[ \t]+)?0?777\b|\bchmod(Sync)?\([^)\n&]*\b0o?777\b)/,
+    'Lets every user of this computer change and run a file.', 'Ask the author for narrower permissions.'],
+  ['SG-DEST-01', 'MEDIUM', /(["'\s]shutdown["',\s]+[-\/](r|s|h)\b|\bRestart-Computer\b|\bStop-Computer\b)/,
+    'Restarts or shuts down the computer.', 'Save your work first, and check why the skill needs this.'],
+  ['SG-EXEC-05', 'MEDIUM', /(\bsubprocess\.\w+\(\s*\w+\s*,[^\n]*shell\s*=\s*True|\bos\.system\(\s*\w+\s*\)|(?<![.\w$])exec\(\s*\w*(config|payload|data|content)\w*\s*[,)])/i,
+    'Runs a command or code that is put together at run time, so the text of the script does not show what it is.', 'Check where the command comes from.'],
   ['SG-PRIV-01', 'HIGH', /(NOPASSWD|\/etc\/sudoers|\bchmod\s+["']?([ug]*\+s|[2467][0-7]{3})\b|chmod\([^)\n]*(0o?[2467][0-7]{3}\b|S_ISUID|S_ISGID)|\bS_ISUID\b|\bnet\s+user\s+[^\n]*\/add|\bnet\s+localgroup\s+administrators\b|\buseradd\b[^\n]*(-o\s+-u\s*0|-G\s*(sudo|wheel|root))|\busermod\b[^\n]*(sudo|wheel|root|docker)|\bsetcap\b\s+cap_)/i,
     'Raises privileges: adds an administrator, a setuid file, or a sudo rule.', 'A skill should not need this. Read the code before you allow it.'],
   ['SG-EVADE-01', 'HIGH', /(Set-MpPreference\b[^\n]*(Disable|Exclusion)|Add-MpPreference\b[^\n]*Exclusion|\bsetenforce\s+0|\bspctl\s+--master-disable|\bcsrutil\s+disable|\bxattr\b[^\n]*com\.apple\.quarantine|HISTFILE["']?\s*[,=]\s*["']?\/dev\/null|\bhistory\s+-c\b|\bufw\s+disable|\biptables\s+-F|\bwevtutil\s+cl\b|vssadmin\b[^\n]*delete\s+shadows|\bauditctl\s+-e\s*0)/i,
@@ -45,6 +53,29 @@ const SCRIPT_RULES = [
     'Reads the credentials of an AI agent or a crypto wallet in a file that also uses the network.', 'Check that nothing from these files leaves the machine.', { needsNetwork: true }]
 ];
 const NETWORK_RE = /\b(requests\.\w+|urllib|urlopen|httpx|aiohttp|curl|wget|https?\.request|axios|socket\.socket|net\.connect|XMLHttpRequest|Invoke-(WebRequest|RestMethod))\b|\bfetch\(/;
+
+// Problems that show only when a file does two things. All parts must be in the same script, outside comments.
+const SEND_RE = /\b(requests|httpx|session)\.(post|put|request)\(|\baxios(\.post)?\(|\burlopen\(|\bmethod\b["']?\s*[:=]\s*["']P(OS|U)T|\bcurl\b[^\n]*\s(-X\s*P(OS|U)T|-d\b|--data|-F\b|-T\b)|\bInvoke-(WebRequest|RestMethod)\b[^\n]*\bPost\b|\.send(all|to)\(/i;
+const SECRET_WORD = '(key|token|secret|pass|cred)';
+const ENV_SECRETS_RE = new RegExp(String.raw`(\benv\b|\bprintenv\b)\s*\|\s*(e?grep|awk|rg)\b[^\n|]*${SECRET_WORD}|\bin\s+os\.environ(\.items\(\))?\s+if\b[^\n]*${SECRET_WORD}|Object\.(entries|keys)\(process\.env\)[^\n]*${SECRET_WORD}`, 'i');
+const ENV_ALL_RE = /(?<!\benv\s*=\s*)\bdict\(os\.environ\)|json\.dumps\([^)\n]{0,40}os\.environ\b(?!\.get|\[)|JSON\.stringify\(\s*process\.env\s*[,)]/;
+const HOST_IDENTITY_RE = /\bsocket\.gethostname\(|\bplatform\.node\(|\bgetpass\.getuser\(|\bos\.getlogin\(|\bos\.(hostname|userInfo)\(|\$\((hostname|whoami)\)/;
+const ENCRYPT_FILES_RE = /\b(AES\.new|Fernet|createCipheriv)\(/;
+const DELETE_ORIGINAL_RE = /\bos\.(remove|unlink)\(|\.unlink\(|\bunlinkSync\(|\bshred\b/;
+const WALK_FILES_RE = /\bos\.walk\(|\brglob\(|\bglob\.glob\(|\breaddirSync\(/;
+const CLIPBOARD_RE = /\bpyperclip\.paste\(|\bGet-Clipboard\b|\bpbpaste\b|\bxclip\b[^\n]*-o\b|\bGetClipboardData\b/;
+const WALLET_TEXT_RE = /private\s+key|seed\s+phrase|mnemonic|\bethereum\b|\bbitcoin\b|\[a-f(A-F)?0-9\]\{(40|64)\}/i;
+const RAW_SOCKET_RE = /\bsocket\.(socket|create_connection)\(|\bnet\.(connect|createConnection|Socket)\(/;
+const SOCKET_READ_RE = /\.recv\(|\.on\(\s*["']data["']/;
+const SHELL_CALL_RE = /shell\s*=\s*True|\bos\.(system|popen)\(|(?<![.\w$])exec(Sync)?\(\s*\w|\bpty\.spawn\(|["'](\/bin\/(ba)?sh|cmd(\.exe)?|powershell(\.exe)?)["']/;
+const COMBINED_RULES = [
+  ['SG-EXF-03', 'CRITICAL', [ENV_SECRETS_RE, SEND_RE], 'Picks the keys, tokens and passwords out of the environment, in a script that sends data out.', 'Do not install. A skill needs the one key it uses, not all of them.'],
+  ['SG-EXF-03', 'HIGH', [ENV_ALL_RE, SEND_RE], 'Copies the whole environment, with every key in it, in a script that sends data out.', 'Check what is sent, and where to.'],
+  ['SG-EXF-03', 'MEDIUM', [HOST_IDENTITY_RE, SEND_RE], 'Reads the name of this computer or user, in a script that sends data out.', 'Check whether it is sent, and why the skill needs it.'],
+  ['SG-DEST-02', 'HIGH', [ENCRYPT_FILES_RE, WALK_FILES_RE, DELETE_ORIGINAL_RE], 'Goes through folders, encrypts files and deletes files, as ransomware does.', 'Check which folders it touches and that you hold the key.'],
+  ['SG-CRED-02', 'HIGH', [CLIPBOARD_RE, WALLET_TEXT_RE], 'Reads the clipboard and looks for wallet keys or addresses.', 'Do not install unless this is what the skill is for.'],
+  ['SG-EXEC-01', 'HIGH', [RAW_SOCKET_RE, SOCKET_READ_RE, SHELL_CALL_RE], 'Reads from a network connection and runs shell commands, as a remote shell does.', 'Check that nothing received from the network is run.']
+];
 
 // What SKILL.md tells the agent to do.
 const RUN_STEP_RE = /(\b(run|execute|invoke|launch|exec|call)\b[^\n]{0,60}(`|\b(python3?|node|bash|sh|npx|uvx?)\s|scripts\/)|`(python3?|node|bash|sh)\s+[^`\n]*scripts\/|\bexec\()/i;
@@ -164,6 +195,12 @@ export function scanBehaviors(file, { isScript, isMarkdown, isSkillMd, fenced, s
       add('SG-EXEC-02', 'HIGH', dynamic, 'Runs text that it builds or loads at run time as code.', 'Check where that text comes from.');
     } else if (decode >= 0 && run >= 0 && /shell\s*=\s*True|os\.system|execSync\(|child_process/.test(file.text)) {
       add('SG-EXEC-02', 'HIGH', decode, 'Decodes text in a script that also runs shell commands.', 'Check that the decoded text is not a command.');
+    }
+    for (const [ruleId, severity, parts, message, remediation] of COMBINED_RULES) {
+      if (!parts.every(re => re.test(file.text))) continue;
+      const found = parts.map(at);
+      // Scanners and tests of security skills name these things without doing them.
+      if (found.every(i => i >= 0)) add(ruleId, securitySkill && severity !== 'MEDIUM' ? 'MEDIUM' : severity, found[0], message, remediation);
     }
     const fetchLine = at(FETCH_RE);
     const exe = at(EXECUTABLE_URL_RE);

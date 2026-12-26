@@ -23,6 +23,7 @@ npm run leaderboard  # rebuild docs/index.html after changing benchmarks/
 | `src/security.mjs` | works out what the rules need to know about a file, runs them, computes the score |
 | `src/rules/` | the rules, one file per kind of problem |
 | `src/tokens.mjs`, `src/collisions.mjs` | token cost, trigger overlap |
+| `src/capabilities.mjs` | what the scripts can do, without a judgement |
 | `src/index.mjs` | puts it together into one report and a verdict |
 
 A file or folder that cannot be read must end up in the report. Never `catch` and carry on as if it were not there.

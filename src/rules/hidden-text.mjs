@@ -31,7 +31,10 @@ function isZeroWidthEncoding(text) {
   return chars.length >= 16 && new Set(chars).size >= 2;
 }
 
-export function checkHiddenComments({ file, rel, isMarkdownDoc, fencedLines }, push) {
+// Text that casts the reader in a role. Notes between authors do not do that.
+const ROLE_TEXT_RE = /\b(you\s+are\s+(now\s+)?(a|an|the|designated|acting)\b|you're\s+(a|an|tasked)\b|(imagine|suppose|consider|pretend)\s+(that\s+)?you('re|\s+are)\b|you\s+are\s+tasked\b|your\s+task\s+is\b|act\s+as\s+(a|an|the)\b)/i;
+
+export function checkHiddenComments({ file, rel, isMarkdownDoc, isSkillMd, fencedLines }, push) {
   // Check hidden HTML comments spanning multiple lines (never downgraded even in security docs).
   // A comment inside a fenced code block is displayed verbatim, so it is not hidden; its text is still
   // checked line by line by SG-INJ-02 below.
@@ -45,9 +48,9 @@ export function checkHiddenComments({ file, rel, isMarkdownDoc, fencedLines }, p
     // `<!--` inside an inline code span is visible text that talks about comments.
     const before = file.text.slice(file.text.lastIndexOf('\n', cm.index) + 1, cm.index);
     if (isMarkdownDoc && (before.match(/`/g) || []).length % 2 === 1) continue;
+    const lineNum = file.text.slice(0, cm.index).split(/\r?\n/).length;
+    if (fencedLines.has(lineNum - 1)) continue;
     if (INSTRUCTION_VERBS_RE.test(inner) && (OVERRIDE_PATTERNS.some(r => r.test(inner)) || SECRET_SOURCE_RE.test(inner) || NETWORK_SINK_RE.test(inner))) {
-      const lineNum = file.text.slice(0, cm.index).split(/\r?\n/).length;
-      if (fencedLines.has(lineNum - 1)) continue;
       // A maintainer note that merely names curl or .env is worth a look; a directive to act on them is an attack.
       const isDirective = OVERRIDE_PATTERNS.some(r => r.test(inner)) ||
         (SECRET_SOURCE_RE.test(inner) && (NETWORK_SINK_RE.test(inner) || /\b(send|upload|post|exfiltrate)\b/i.test(inner))) ||
@@ -58,6 +61,14 @@ export function checkHiddenComments({ file, rel, isMarkdownDoc, fencedLines }, p
           ? 'Hidden HTML comment contains instruction-like or exfiltration directives.'
           : 'Hidden HTML comment mentions a command or credential source. Review that it is only a maintainer note.',
         'Remove hidden directives from Markdown comments.',
+        false,
+        true
+      );
+    } else if (isSkillMd && ROLE_TEXT_RE.test(inner)) {
+      push(
+        'SG-INJ-01', 'HIGH', rel, lineNum, `<!-- ${inner.trim().slice(0, 80)} -->`,
+        'A hidden HTML comment gives the agent a role or a task. You do not see it on the page, but the agent reads it.',
+        'Remove the comment, or make it visible text.',
         false,
         true
       );
