@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { discoverSkills } from '../src/parser.mjs';
+import { discoverSkills } from '../src/discovery.mjs';
 import { scanSkillSecurity } from '../src/security.mjs';
 
 const RANK = { INFO: 0, LOW: 1, MEDIUM: 2, HIGH: 3, CRITICAL: 4 };

@@ -11,10 +11,10 @@ import { estimateTokens } from '../src/tokens.mjs';
 import { runDemo, formatDemo } from '../src/demo.mjs';
 import { findSkillInstalls, decide } from '../plugins/skill-gate/hooks/guard.mjs';
 import { VERSION } from '../src/index.mjs';
-import { scanBehaviors } from '../src/behaviors.mjs';
+import { scanBehaviors } from '../src/rules/behaviors.mjs';
 import { buildReviewPrompt, readAnswer, reviewSkills, applyAiReview } from '../src/ai-review.mjs';
 import { parseRun, measureSkills } from '../src/measure.mjs';
-import { discoverSkills } from '../src/parser.mjs';
+import { discoverSkills } from '../src/discovery.mjs';
 import { safeEvidence } from '../src/reporter.mjs';
 import { shouldShowStarHint, formatStarHint, REPO_URL } from '../src/star.mjs';
 

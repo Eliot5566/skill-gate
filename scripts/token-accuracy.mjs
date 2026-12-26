@@ -3,7 +3,7 @@
 // Usage: npm i --no-save tiktoken && node scripts/token-accuracy.mjs <dir with cloned repos>
 import fs from 'node:fs';
 import path from 'node:path';
-import { discoverSkills } from '../src/parser.mjs';
+import { discoverSkills } from '../src/discovery.mjs';
 import { createTokenCounter, estimateTokens, measureSkillTokens, listingText } from '../src/tokens.mjs';
 
 const reposDir = process.argv[2];

@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { discoverSkills } from '../src/parser.mjs';
+import { discoverSkills } from '../src/discovery.mjs';
 import { reviewSkills } from '../src/ai-review.mjs';
 
 const args = process.argv.slice(2);

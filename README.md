@@ -165,7 +165,7 @@ Scanned on 2026-12-23. The [leaderboard](https://eliot5566.github.io/skill-gate/
 - **`HIGH` means REVIEW, not malware.** `SG-EXF-01` HIGH: a script reads a named API credential (e.g. `FOO_API_KEY`) and makes outbound HTTP, which is how a normal API client authenticates. `SG-INJ-02` HIGH: the skill tells the agent not to ask for confirmation. `SG-EXF-02` HIGH: docs tell the agent to pipe an official HTTPS installer into a shell (`curl -fsSL https://ollama.com/install.sh | sh`). `SG-CRED-01` HIGH: a script opens browser cookie databases or the OS keychain.
 - **`CRITICAL` (BLOCK)** is reserved for: a script that reads credential files (`~/.ssh/id_rsa`, `~/.aws`, `/etc/passwd`) or dumps the whole environment and also makes network calls; docs that tell the agent to do both in one command; a secret placed in a request body; secrets used in a script that targets a known exfiltration endpoint (webhook.site, paste sites, tunnels, raw IPs); remote code piped into a shell from a script (except installers from a short list of well-known vendors) or over plain HTTP (including `bash <(curl ...)` and `sh -c "$(curl ...)"`); hidden HTML comments that carry instructions; invisible Unicode that can hide or reorder text; text that overrides the user's instructions or tells the agent to hide something from the user; and base64 payloads. In a test or fixture file that `SKILL.md` does not point at, most of these are `HIGH` instead.
 - **Rules are regular expressions plus context, not an AST or an LLM.** The scanner knows about fenced code blocks, quotes, script comments and docstrings, and file type. Quoted or fenced override text next to wording such as "untrusted" or "treat as data" is `MEDIUM`, and read-only SQL on its own is not flagged. Because the skill's author writes that context, it can lower a finding to review but never to a clean `PASS`.
-- **`<!-- skill-gate-ignore: RULE-ID -->`** on a line hides a non-`CRITICAL` finding when you scan your own local folder, and the report says how many were hidden. It has no effect on `add` or on repos skill-gate downloads, and never hides a `CRITICAL`.
+- **`<!-- skill-gate-ignore: RULE-ID -->`** on a line hides a non-`CRITICAL` finding when you scan your own local folder, and the report says how many were hidden. It has no effect on `add`, on `diff` or on repos skill-gate downloads, and never hides a `CRITICAL`.
 - **Score** = 100 minus a weight per distinct problem (CRITICAL 40, HIGH 20, MEDIUM 8, LOW 2). The same rule repeated inside one skill counts once, LOW counts at most 10 in total, and any CRITICAL caps the score at 39. Scores are per repo, so large packs (163 skills) accumulate more distinct findings than single-skill repos.
 - **L1** is the line Claude Code sends for each skill: `name` + `description` + `when_to_use` (truncated at 1,536 characters in the skill listing). Skills with `disable-model-invocation: true` are not in the listing and cost 0 (24 of mattpocock's 39 skills). The report names the fields it counted. When a skill sets `metadata.short-description` in its frontmatter, the report also shows that variant's cost, because some Codex catalogs list the short description in place of the full one.
 - **L1 is the full size of the listing, before any host limit.** Claude Code [caps the listing at 1% of the context window](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) by default and drops the descriptions of your least-used skills past that, so an oversized pack costs you triggers rather than ever more tokens. We measured that limit on version 2.1.357: at 1M there is room for about 23,900 characters of added skills, at 200K for none.
@@ -191,9 +191,11 @@ npm i -D tiktoken && npx @eliot5566/skill-gate owner/repo --exact
 ```bash
 # 1. Safe install wrapper (scans first, blocks CRITICAL, forwards clean installs to npx skills add).
 #    With --skill, only the selected skills are scanned and gated. -a/--agent, -g and --copy are passed on.
+#    It installs exactly the commit that was scanned.
 npx @eliot5566/skill-gate add owner/repo --skill my-skill -g --dry-run
 
-# Targets: owner/repo, owner/repo/sub/path, https://github.com/owner/repo/tree/<ref>/<path>, or a local folder
+# Targets: owner/repo, owner/repo#<branch, tag or commit>, owner/repo@<skill>, owner/repo/sub/path,
+#          https://github.com/owner/repo/tree/<ref>/<path>, or a local folder
 
 # 2. Upstream update diff auditor (only flags NEW findings, token deltas, and new collisions)
 npx @eliot5566/skill-gate diff ./old-skills ./new-skills
@@ -215,6 +217,7 @@ npx @eliot5566/skill-gate . --offline --badge
 ## Security & Token Rules
 
 - **Behavior** (new in 0.7.0): remote shells and decode-and-run code (`SG-EXEC-01..04`), miners (`SG-MINE-01`), services and startup entries (`SG-PERS-01`), raised privileges (`SG-PRIV-01`), security tools turned off (`SG-EVADE-01`), bare IP addresses and paste sites (`SG-NET-01/02`), wiped folders (`SG-DEST-01`), agent and wallet credentials (`SG-CRED-02`), steps hidden from the user, dropped safety rules and look-alike letters (`SG-INJ-03..05`).
+- **Nothing is skipped in silence**: links inside a repo are followed and scanned, a link that leaves the skill is `SG-LINK-01` and is never opened, and a file or submodule that could not be scanned is `SG-SCOPE-01`.
 - **Security (`SG-INJ-01/02`, `SG-EXF-01/02`, `SG-CRED-01`, `SG-MCP-01`, `SG-PERM-01`, `SG-BIN-01/02`, `SG-SPEC-01/02`)** with a safe media/font magic-byte allowlist (spoofed ELF/PE/Mach-O still flagged), extensionless `#!` scripts scanned as code, vendored `node_modules`/`.venv` reported, and defensive security-doc calibration.
 - **3-Layer Token Budget** (`L1` always-on startup tax, `L2` activation body, `L3` on-demand refs + `L3-DATA-BLOAT` > 25K warning). Pass `--exact` to use local `tiktoken` (`o200k_base`) when installed.
 - **Trigger Collision Detector** (`SHADOW`, TF-IDF + Jaccard overlap, `GREEDY` broad verbs). It compares words in names and descriptions, not meaning. Installed skills are read from the `skills` folders of `.claude`, `.agents`, `.codex`, `.cursor` and `.gemini`, in your home folder and in the current folder and its parents up to the repo root. Skills in `.agents/skills` without a copy in `.claude/skills` are reported, because Claude Code only loads `.claude/skills` (Codex, Cursor, Gemini CLI and Copilot read `.agents/skills`). The "Before" total counts only skills Claude Code loads; skills only other agents load are shown on a separate line. Re-scanning a skill you already have installed shows `SAME` instead of a collision.
@@ -223,7 +226,8 @@ npx @eliot5566/skill-gate . --offline --badge
 ## What it does not do
 
 - It is a static scan for known patterns. `PASS` means none was found, not that the skill is proven safe. See [how often it is wrong](#can-you-trust-the-verdict).
-- `add` scans the repo and then `npx skills add` downloads it again, so a commit pushed in between is not covered. To rule that out, clone the repo and run `add` on the local folder.
+- `add` installs the commit it scanned, so `npx skills update` keeps those skills at that commit. To update, run `skill-gate add` again: it scans the new version first. `--no-pin` turns this off, and then a commit pushed after the scan is installed unseen.
+- Files it cannot read are listed, not judged: programs, links out of the skill, files over 32 MB and git submodules it could not fetch.
 - Skills installed through plugins are not part of `--local-only`.
 
 ## Exit Codes
