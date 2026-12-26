@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The report says what a skill's scripts can do: run programs, use the network and which servers, and which keys they read. Many attacks have no pattern to match, and this shows what to compare with the skill's description. In `--json` as `capabilities`.
+- New `SG-EXF-03`: a script that sends data out and picks the keys out of the environment (`CRITICAL`), copies all of it (`HIGH`) or reads the computer's name (`MEDIUM`).
+- New `SG-DEST-02` (encrypts and deletes files, as ransomware does) and `SG-EXEC-05` (runs a command put together at run time).
+- Also found: remote shells over a plain socket, scripts that look for wallet keys in the clipboard, the Windows startup folder, `chmod 777`, forced restarts, and hidden comments that give the agent a role.
+- Flags 78.5% of the malicious test skills (0.9.0: 75.5%) and 21.1% of the harmless ones (20.9%). Attacks from collections we never looked at: still 7.9%.
+
 ## 0.9.0
 
 **Finds loaders hidden in a skill's own `node_modules`.** A campaign reported by JFrog in December 2026 put its malware there, and earlier versions only said that the folder was not scanned.

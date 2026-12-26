@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { describeCapabilities } from './capabilities.mjs';
 import { discover, selectSkills } from './discovery.mjs';
 import { inspectLocalFleet } from './fleet.mjs';
 import { scanSkillSecurity, computeTrustScore } from './security.mjs';
@@ -156,6 +157,7 @@ export async function runScan({
       exitCode,
       score,
       coverage: scanCoverage(incomingSkills, gaps),
+      capabilities: describeCapabilities(incomingSkills),
       summary: { counts, suppressed: allFindings.filter(f => f.suppressed && f.severity !== 'INFO').length },
       findings: allFindings,
       tokens,
