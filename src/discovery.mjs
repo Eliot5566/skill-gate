@@ -100,7 +100,7 @@ function findSkillDirs(searchRoot, { linkRoot, followOutside }) {
 function readSkill({ dir, skillMd }, searchRoot, linkRoot) {
   const isRoot = dir === searchRoot;
   const dirName = path.basename(dir);
-  const { files, vendoredDirs, contentHash } = readSkillFiles(dir, [linkRoot]);
+  const { files, vendoredDirs, vendoredFiles, vendoredUnread, contentHash } = readSkillFiles(dir, [linkRoot]);
   const rawContent = files.find(f => f.relPath === skillMd)?.text || '';
   const parsed = parseFrontmatter(rawContent);
   const fm = parsed.data;
@@ -132,6 +132,8 @@ function readSkill({ dir, skillMd }, searchRoot, linkRoot) {
     mirrorPaths: [relDir],
     variants: [],
     vendoredDirs,
+    vendoredFiles,
+    vendoredUnread,
     files
   };
 }

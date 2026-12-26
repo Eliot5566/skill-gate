@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
+
+**Finds loaders hidden in a skill's own `node_modules`.** A campaign reported by JFrog in December 2026 put its malware there, and earlier versions only said that the folder was not scanned.
+- Dependencies bundled in a skill (`node_modules`, `.venv`) are now read. Code that is decoded and run, remote shells and miners are reported; in 867 ordinary npm packages this gave no `CRITICAL`.
+- `SG-EXEC-02` also sees inflated code, `runInThisContext`, `module._compile`, and code on a line with a very long encoded string.
+- New `SG-LOAD-01`: commands that run when a skill is loaded (hooks and `` !`command` `` lines, `MEDIUM`), and frontmatter that asks to run something right after installing (`HIGH`).
+- An archive or document renamed to `.txt` is reported as a binary (`HIGH`).
 
 **Closes ways to get `PASS` without being scanned.** Each of these was installed by `npx skills add` but not seen, or not fully seen, by skill-gate:
 - `add` now installs the exact commit it scanned. Before, `npx skills add` downloaded the repo again and could get a newer one. `npx skills update` therefore leaves these skills alone; run `skill-gate add` again to update, or use `--no-pin`.

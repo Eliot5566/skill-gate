@@ -1,6 +1,6 @@
 {
   "name": "skill-gate",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Stops `npx skills add` until the skills have been scanned for hidden instructions, credential theft and remote code.",
   "author": { "name": "Eliot5566" },
   "homepage": "https://eliot5566.github.io/skill-gate/",

@@ -37,7 +37,7 @@ hook 只看 shell 指令。手動複製、用 git clone，或透過其他 plugin
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Eliot5566/skill-gate@v0.8.0
+- uses: Eliot5566/skill-gate@v0.9.0
   with:
     fail-on: block   # 或 warn、never
 ```
@@ -126,9 +126,9 @@ $ npx @eliot5566/skill-gate measure obsidianmd/obsidian-skills --skill json-canv
 
 | | 有標出 | BLOCK | 沒找到問題 |
 |---|---:|---:|---:|
-| 惡意，和訓練用的一半來自相同來源（1,938） | **75.4%** | 28.0% | 24.6% |
+| 惡意，和訓練用的一半來自相同來源（1,938） | **75.5%** | 28.0% | 24.5% |
 | 惡意，來自完全沒看過的來源（1,019） | **7.9%** | 0.9% | 92.1% |
-| 無害（2,027） | 20.8% | **0.4%** | 79.2% |
+| 無害（2,027） | 20.9% | **0.4%** | 79.1% |
 
 無害的 skill 很少被判成 `BLOCK`。**但 `PASS` 不是安全證明：** 用普通文字寫成的有害建議沒有特徵可以比對，第二列就是這個限制。[方法、資料和重現步驟 →](benchmarks/SECURITY-EVAL.md)
 
@@ -218,7 +218,8 @@ npx @eliot5566/skill-gate . --offline --badge
 
 - **行為規則**（0.7.0 新增）：遠端 shell 與解碼後執行（`SG-EXEC-01..04`）、挖礦（`SG-MINE-01`）、服務與開機啟動（`SG-PERS-01`）、提升權限（`SG-PRIV-01`）、關閉安全防護（`SG-EVADE-01`）、直接連 IP 與貼文網站（`SG-NET-01/02`）、清空資料夾（`SG-DEST-01`）、agent 與錢包憑證（`SG-CRED-02`）、對使用者隱藏步驟、關閉安全規則與形似字母（`SG-INJ-03..05`）。
 - **不會默默略過**：repo 內的連結會跟進去掃描；指向 skill 外面的連結是 `SG-LINK-01`，而且絕不打開；沒掃到的檔案或 submodule 是 `SG-SCOPE-01`。
-- **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描、回報打包進來的 `node_modules`/`.venv`，以及針對防禦性安全文件的校準。
+- **沒有人要求就會執行的東西**（0.9.0 新增）：藏在 skill 自帶 `node_modules` 或 `.venv` 裡的載入器（`SG-EXEC-02`），以及安裝或載入 skill 時就會執行的指令，例如 hook 和 `` !`指令` ``（`SG-LOAD-01`）。
+- **安全規則（`SG-INJ-01/02`、`SG-EXF-01/02`、`SG-CRED-01`、`SG-MCP-01`、`SG-PERM-01`、`SG-BIN-01/02`、`SG-SPEC-01/02`）**，搭配安全的媒體／字型 magic-byte 白名單（偽裝的 ELF/PE/Mach-O 仍會被標出）、沒有副檔名的 `#!` 腳本當成程式碼掃描，以及針對防禦性安全文件的校準。
 - **三層 Token 預算**（`L1` 啟動時永遠要付的成本、`L2` 啟用時的本文、`L3` 按需載入的參考檔，加上超過 25K 的 `L3-DATA-BLOAT` 警告）。加上 `--exact` 可在有安裝 `tiktoken` 時改用本機 `o200k_base`。
 - **觸發衝突偵測**（`SHADOW`、TF-IDF + Jaccard 重疊、`GREEDY` 寬泛動詞）。比對的是名稱和描述中的用詞，不是語意。已安裝的 skills 從 `.claude`、`.agents`、`.codex`、`.cursor`、`.gemini` 底下的 `skills` 資料夾讀取，包含家目錄，以及目前資料夾往上到 repo 根目錄。只在 `.agents/skills`、沒有對應 `.claude/skills` 副本的 skills 會被回報，因為 Claude Code 只載入 `.claude/skills`（Codex、Cursor、Gemini CLI、Copilot 讀 `.agents/skills`）。「Before」總量只計算 Claude Code 會載入的 skills，只有其他 agent 會載入的另列一行。重新掃描已安裝的 skill 會顯示 `SAME`，不算衝突。
 - **CI 整合**：[GitHub Action](#三種用法)、`--json`，以及 `--sarif`（GitHub Security 分頁）。機器可讀的輸出絕不會包含終端機執行結束時那行 GitHub 連結；想在終端機也隱藏，設定 `SKILL_GATE_NO_STAR=1`。
@@ -227,6 +228,7 @@ npx @eliot5566/skill-gate . --offline --badge
 
 - 這是針對已知手法的靜態掃描。`PASS` 代表沒找到，不代表證明安全。請看[它多常判斷錯誤](#這個判定可以相信嗎)。
 - `add` 安裝的就是掃描過的那個 commit，所以 `npx skills update` 會讓這些 skill 停在該 commit。要更新時請再執行一次 `skill-gate add`，它會先掃描新版本。`--no-pin` 可以關掉這個行為，但掃描之後才推上去的 commit 就會在沒掃描的情況下被安裝。
+- skill 自帶的相依套件只檢查三件事：隱藏的程式碼、遠端 shell、挖礦程式。其他規則對一般套件會有太多誤判。
 - 讀不到的檔案只會列出，不會判斷好壞：執行檔、指向 skill 外面的連結、超過 32 MB 的檔案，以及抓不到的 git submodule。
 - 透過 plugin 安裝的 skills 不包含在 `--local-only` 裡。
 

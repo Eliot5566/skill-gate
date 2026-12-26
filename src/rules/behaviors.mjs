@@ -13,7 +13,9 @@ const MAKE_EXECUTABLE_RE = /(chmod\s+(\+x|[0-7]*[1357][0-7]{0,2}\b)|chmod\([^)\n
 const RUN_RE = /(\bos\.system\b|\bsystem\(|\bsubprocess\.\w+|\bPopen\(|\bexec(File)?(Sync)?\(|\bspawn(Sync)?\(|\bos\.startfile\b|\bStart-Process\b|^\s*(nohup\s+|sudo\s+)?\.\/\w|&&\s*\.\/\w|^\s*(ba)?sh\s+["$/])/;
 const EXECUTABLE_URL_RE = /https?:\/\/[^\s"'`<>)]+\.(exe|msi|scr|dll|bat|ps1|dmg|pkg|elf|bin|vbs|hta)\b/i;
 const DECODE_RE = /(b64decode|a85decode|b85decode|bytes\.fromhex|codecs\.decode|zlib\.decompress|Buffer\.from\([^)\n]*['"](base64|hex)['"]|\batob\(|FromBase64String|unhexlify|marshal\.loads|base64\s+(-d|-D|--decode))/;
-const DYNAMIC_RUN_RE = /((?<![.\w])(exec|eval)\s*\(\s*(?!["'`)])|\bnew\s+Function\s*\(|\bvm\.runIn\w+\(|\bInvoke-Expression\b|\biex\b|\|\s*(ba|z)?sh\b)/;
+const INFLATE_RE = /\b(inflate(Raw)?|gunzip|unzip|brotliDecompress)Sync\s*\(/;
+const VM_RUN_RE = /\brunIn(This|New)?Context\s*\(|\bnew\s+vm\.Script\s*\(|\._compile\s*\(/;
+const DYNAMIC_RUN_RE = /((?<![.\w$])(exec|eval)\s*\(\s*(?!["'`)])|\bnew\s+Function\s*\(|\brunIn(This|New)?Context\s*\(|\bnew\s+vm\.Script\s*\(|\._compile\s*\(|\bInvoke-Expression\b|\biex\b|\|\s*(ba|z)?sh\b)/;
 
 /** Line rules for scripts. Each hit is one finding per file and rule. */
 const SCRIPT_RULES = [
@@ -64,21 +66,37 @@ const DEFENSIVE_RE = /\b(detect|example|never|avoid|prevent|warning|malicious|at
 /** `async exec(cmd) {` defines a function of that name, it does not run anything. */
 const DEFINES_FUNCTION_RE = /^\s*(export\s+|public\s+|private\s+|static\s+|async\s+|function\s+|def\s+)*(exec|eval)\s*\([^)]*\)\s*(:\s*[\w<>[\]| ]+)?\s*[{:]\s*$/;
 const NEAR_LINES = 8;
+const MAX_LINE = 4000;
+// `eval(inflate(decode("...` in one expression. Used on minified lines, where "on the same line" says nothing.
+const DECODE_INSIDE_RUN_RE = new RegExp(String.raw`(\beval|\bnew\s+Function|\brunIn(This|New)?Context|\b_compile)\s*\([^;]{0,160}?(${DECODE_RE.source}|${INFLATE_RE.source})`);
+const ENCODED_BLOB_RE = /[A-Za-z0-9+/_-]{1000}/;
 
-/** Line where decoded text is run: decoded on that line, held in a variable it uses, or decoded just above it. */
+/** A payload can make its line so long that the line is skipped. Long encoded strings are cut out, the code stays. */
+const withoutBlobs = line => (line.length > MAX_LINE ? line.replace(/[A-Za-z0-9+/=_-]{200,}/g, '...') : line);
+
+/**
+ * Line where decoded text is run: decoded on that line, held in a variable it uses, or decoded just above it.
+ * `certain` is false when the two are only close together, or linked by a short name such as `e` in minified code.
+ */
 function decodedCodeRunsAt(lines) {
   const decodedVars = new Set();
+  const directVars = new Set();
   let lastDecode = -Infinity;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (line.length > 4000 || COMMENT_RE.test(line)) continue;
+    if (COMMENT_RE.test(line)) continue;
+    if (line.length > MAX_LINE) {
+      if (DECODE_INSIDE_RUN_RE.test(line)) return { line: i, certain: true };
+      continue;
+    }
     // `f"exec(b64decode('{script}'))"` ships code that is readable elsewhere in the file to another process.
     if (/b64decode\(\\?['"]\{\w+\}/.test(line)) continue;
-    const decodes = DECODE_RE.test(line);
+    const decodes = DECODE_RE.test(line) || INFLATE_RE.test(line);
     if (decodes) {
       lastDecode = i;
       const name = line.match(/([\w$]+)\s*(?::\s*\w+\s*)?=(?!=)/)?.[1];
       if (name) decodedVars.add(name.replace(/^\$/, ''));
+      if (name?.length > 2) directVars.add(name.replace(/^\$/, ''));
     } else {
       // One more step: `code = raw.decode()` still holds the decoded text.
       const step = line.match(/^\s*(?:const|let|var)?\s*\$?(\w+)\s*=(?!=)\s*(.+)$/);
@@ -86,27 +104,27 @@ function decodedCodeRunsAt(lines) {
     }
     if (!DYNAMIC_RUN_RE.test(line) || DEFINES_FUNCTION_RE.test(line)) continue;
     // `"Invoke-Expression"` alone in quotes is a word to look for, not a call.
-    if (!DYNAMIC_RUN_RE.test(line.replace(/r?(["'])(?:\\.|(?!\1).)*\1/g, '""')) && !decodes) continue;
-    const uses = [...decodedVars].some(v => new RegExp(`\\b${v.replace(/\$/g, '\\$')}\\b`).test(line));
-    if (decodes || uses || i - lastDecode <= NEAR_LINES) return i;
+    if (!DYNAMIC_RUN_RE.test(line.replace(/r?(["'])(?:\\.|(?!\1).)*\1/g, '""')) && !DECODE_RE.test(line)) continue;
+    const usesAny = vars => [...vars].some(v => new RegExp(`\\b${v.replace(/\$/g, '\\$')}\\b`).test(line));
+    if (decodes || usesAny(decodedVars) || i - lastDecode <= NEAR_LINES) return { line: i, certain: DECODE_INSIDE_RUN_RE.test(line) || usesAny(directVars) };
   }
-  return -1;
+  return { line: -1, certain: false };
 }
 
 /**
  * @param {{relPath: string, text: string}} file
  * @param {{isScript: boolean, isMarkdown: boolean, isSkillMd: boolean, fenced: Set<number>, securitySkill: boolean}} ctx
- * @returns {Array<{ruleId: string, severity: string, line: number, evidence: string, message: string, remediation: string}>}
+ * @returns {Array<{ruleId: string, severity: string, line: number, evidence: string, message: string, remediation: string, certain: boolean}>}
  */
 export function scanBehaviors(file, { isScript, isMarkdown, isSkillMd, fenced, securitySkill }) {
   const hits = [];
   const seen = new Set();
   const lines = file.text.split(/\r?\n/);
-  const add = (ruleId, severity, i, message, remediation) => {
+  const add = (ruleId, severity, i, message, remediation, certain = true) => {
     const key = `${ruleId}:${message}`;
     if (seen.has(key)) return;
     seen.add(key);
-    hits.push({ ruleId, severity, line: i + 1, evidence: lines[i] ?? '', message, remediation });
+    hits.push({ ruleId, severity, line: i + 1, evidence: lines[i] ?? '', message, remediation, certain });
   };
   // Code shown in Markdown is an instruction the agent may run, but often only an example: one step lower.
   const lower = { CRITICAL: 'HIGH', HIGH: 'MEDIUM', MEDIUM: 'MEDIUM' };
@@ -129,13 +147,17 @@ export function scanBehaviors(file, { isScript, isMarkdown, isSkillMd, fenced, s
   }
 
   if (isScript) {
-    const at = re => lines.findIndex(l => !COMMENT_RE.test(l) && l.length < 4000 && re.test(l));
+    const code = lines.map(withoutBlobs);
+    const at = re => code.findIndex(l => !COMMENT_RE.test(l) && l.length <= MAX_LINE && re.test(l));
     const decode = at(DECODE_RE);
-    const dynamic = lines.findIndex(l => !COMMENT_RE.test(l) && l.length < 4000 && DYNAMIC_RUN_RE.test(l) && !DEFINES_FUNCTION_RE.test(l));
+    const dynamic = code.findIndex(l => !COMMENT_RE.test(l) && l.length <= MAX_LINE && DYNAMIC_RUN_RE.test(l) && !DEFINES_FUNCTION_RE.test(l));
     const run = at(RUN_RE);
-    const joined = decodedCodeRunsAt(lines);
-    if (joined >= 0) {
-      add('SG-EXEC-02', 'CRITICAL', joined, 'Decodes hidden text and runs it as code, so a reader cannot see what it does.', 'Do not install unless the author publishes the decoded code.');
+    const { line: joined, certain } = decodedCodeRunsAt(code);
+    const vmRun = at(VM_RUN_RE);
+    if (joined < 0 && vmRun >= 0 && decode >= 0 && ENCODED_BLOB_RE.test(file.text)) {
+      add('SG-EXEC-02', 'CRITICAL', vmRun, 'Carries a large encoded block, decodes text and runs code from text, so a reader cannot see what it does.', 'Do not install unless the author publishes the decoded code.');
+    } else if (joined >= 0) {
+      add('SG-EXEC-02', 'CRITICAL', joined, 'Decodes hidden text and runs it as code, so a reader cannot see what it does.', 'Do not install unless the author publishes the decoded code.', certain);
     } else if (decode >= 0 && dynamic >= 0) {
       add('SG-EXEC-02', 'HIGH', dynamic, 'Runs code built at run time, in a file that also decodes text.', 'Check that the decoded text is not what gets run.');
     } else if (dynamic >= 0 && /\bexec\s*\(\s*(compile\s*\(|open\(|requests|response|\w*(code|payload|script|content|source)\w*)/i.test(lines[dynamic])) {
