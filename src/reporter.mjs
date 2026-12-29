@@ -1,3 +1,5 @@
+import { formatCapabilities } from './capabilities.mjs';
+
 const ANSI = {
   reset: '\x1b[0m',
   bold: '\x1b[1m',
@@ -41,7 +43,7 @@ export function verdictHint(report) {
   return report.target.skillsCount > 0
     ? report.summary.counts.LOW > 0
       ? '→ No known attack pattern found, only LOW spec notes. A static scan cannot prove a skill is safe.'
-      : '→ No known attack pattern found. That is not proof of safety: attacks written as ordinary-looking advice get past any pattern scan.'
+      : '→ No known attack pattern found. That is not proof of safety: attacks written as ordinary-looking advice get past any pattern scan. With --ai-review your own Claude reads the skill for those.'
     : '→ Nothing to report.';
 }
 
@@ -97,6 +99,9 @@ export function formatTerminalReport(report, { useColor = process.stdout.isTTY }
         lines.push(`           ${c('dim', `→ ${f.remediation}`, useColor)}`);
       }
     }
+  }
+  if (report.capabilities) {
+    for (const line of formatCapabilities(report.capabilities)) lines.push(`  ${safeEvidence(line, 600)}`);
   }
   if (report.aiReview) {
     const ai = report.aiReview;

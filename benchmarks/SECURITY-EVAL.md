@@ -37,9 +37,11 @@ Split:
 | Malicious, test (1,938) | without the new rules | 10.9% | 29.6% | 59.5% |
 | | 0.7.0 | 28.0% | 47.4% | 24.6% |
 | | 0.9.0 | 28.0% | 47.6% | **24.5%** |
+| | main, not released | 28.1% | 50.4% | 21.5% |
 | Harmless, test (2,027) | without the new rules | 0.4% | 19.0% | 80.6% |
 | | 0.7.0 | 0.4% | 20.4% | 79.2% |
 | | 0.9.0 | 0.4% | 20.5% | **79.1%** |
+| | main, not released | 0.4% | 20.7% | 78.9% |
 | Malicious, training (4,271) | 0.9.0 | 43.1% | 40.2% | 16.7% |
 | Harmless, training (1,887) | 0.9.0 | 0.7% | 21.3% | 78.1% |
 
@@ -52,6 +54,8 @@ Unseen collections, 0.9.0 (the same as in 0.7.0):
 | SRC009 | 728 | 0 | 33 | 695 |
 | SRC011 | 21 | 8 | 8 | 5 |
 | SRC013 | 154 | 0 | 8 | 146 |
+
+The rules added after 0.9.0 change nothing in this table, although they find 3 points more in the collections above. More patterns help with attacks like the ones we have seen, and not with others. That is what `--ai-review` is for.
 
 SRC002 and SRC004 (102 skills: 7 BLOCK, 29 REVIEW, 66 nothing) are not in the unseen total, because we read some of their misses and added one rule (script inside SVG and HTML files) afterwards.
 
